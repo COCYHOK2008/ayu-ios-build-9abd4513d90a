@@ -1,0 +1,132 @@
+name: AyuGram local build
+on:
+  push:
+    paths: ['.github/workflows/build.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: xcode-27
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+        working-directory: client
+    steps:
+      - name: Get pinned client patch
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Get AyuGram standard and apply verified patch
+        working-directory: .
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted ]] || exit 1
+          echo 'e817be34c194dca3765ee7a4e5d2ac5361b2673c8318f7245da806987358cb19  client.patch' | shasum -a 256 -c -
+          git init -q client
+          cd client
+          git remote add origin https://github.com/mapix3/AyuGram-iOS.git
+          git -c protocol.version=2 fetch --no-tags --depth=1 --filter=blob:none origin b71bbf0d0b6daff18fd600950c6206c39bbda6ce
+          git sparse-checkout set --no-cone '/*' '!/push-relay/'
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "b71bbf0d0b6daff18fd600950c6206c39bbda6ce"
+          git apply --check ../client.patch
+          git apply ../client.patch
+          test ! -e push-relay
+          git diff --check
+          git submodule update --init --recursive --jobs 4 --depth 1 || git submodule update --init --recursive --jobs 3
+      - name: Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.10'
+      - name: Check client and privacy rules
+        run: python -m unittest discover -s ci/tests -p 'test_*.py' -v
+
+      - name: Select the Xcode pinned in versions.json
+        run: |
+          set -euo pipefail
+          XCODE_VERSION="$(python -c 'import json; print(json.load(open("versions.json"))["xcode"])')"
+          DEVELOPER_DIR="/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+          if [[ ! -d "$DEVELOPER_DIR" ]]; then
+            echo "::error::Required Xcode ${XCODE_VERSION} is not installed on this runner. Select a runner with this version."
+            find /Applications -maxdepth 1 -name 'Xcode*.app' -print
+            exit 1
+          fi
+          sudo xcode-select --switch "$DEVELOPER_DIR"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          df -h .
+
+      # The xcode-27 image ships other Xcodes, simulator runtimes and SDKs the build never uses.
+      # Without the space, the runner died about an hour into the Telegram 13.1 build, logs and all.
+      - name: Free disk space
+        run: |
+          set -uo pipefail
+          df -h /
+          # The pinned Xcode may be a symlink to another name: keep its real path too.
+          KEEP="$(cd "${DEVELOPER_DIR%/Contents/Developer}" && pwd -P)"
+          [[ -n "$KEEP" && -x "$KEEP/Contents/Developer/usr/bin/xcodebuild" ]] || { echo "::error::Pinned Xcode not found"; exit 1; }
+          for app in /Applications/Xcode*.app; do
+            if [[ ! -L "$app" && "$(cd "$app" && pwd -P)" != "$KEEP" ]]; then
+              sudo rm -rf "$app" &
+            fi
+          done
+          xcrun simctl shutdown all 2>/dev/null || true
+          xcrun simctl delete all 2>/dev/null || true
+          xcrun simctl runtime delete all 2>/dev/null || true
+          sudo rm -rf ~/Library/Android /usr/local/share/dotnet ~/.dotnet ~/Library/Developer/CoreSimulator/Caches &
+          wait || true
+          df -h /
+          sysctl -n hw.memsize hw.ncpu || true
+
+      # Xcode 26 and later ship the Metal compiler as a separate download; the shaders need it.
+      - name: Install the Metal toolchain
+        run: |
+          set -euo pipefail
+          if ! xcrun metal --version >/dev/null 2>&1; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          # The downloaded toolchain is mounted in the background; wait for it.
+          for attempt in $(seq 1 60); do
+            if xcrun metal --version; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::The Metal toolchain did not become available"
+          exit 1
+
+      - name: Check build utilities
+        run: |
+          set -euo pipefail
+          if ! command -v ccache >/dev/null; then
+            brew install ccache
+          fi
+          ccache --version
+
+      - name: Build device template without personal credentials
+        env:
+          TELEGRAM_API_ID: '1'
+          TELEGRAM_API_HASH: '00000000000000000000000000000000'
+          APPLE_TEAM_ID: 'LOCALAYU01'
+          APP_BUNDLE_ID: 'org.localayu.app9abd4513d90a'
+          AYUGRAM_VARIANT: standard
+          AYUGRAM_CONFIGURATION: release_arm64
+        run: python -u ci/ayugram_ci.py --source . --ci ci --output artifacts
+      - name: Upload unconfigured template
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ayu-template
+          path: |
+            client/artifacts/AyuGram-standard-unsigned.ipa
+            client/artifacts/build-manifest.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - name: Clean configuration
+        if: always()
+        run: |
+          if [[ -f ci/ayugram_ci.py ]]; then python ci/ayugram_ci.py --source . --cleanup-only; fi
