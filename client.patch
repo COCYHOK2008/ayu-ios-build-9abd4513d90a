@@ -1207,6 +1207,416 @@ index 56e36587d640091be9f7a0dbe2d71105c5b366d5..e35a1cb6bdce762d3cfa5b73ea5f6bb4
  
          self.tableView.dataSource = self
          self.tableView.delegate = self
+diff --git a/Swiftgram/SGSettingsUI/Sources/AyuGramDeletedChatViewer.swift b/Swiftgram/SGSettingsUI/Sources/AyuGramDeletedChatViewer.swift
+index 68a37d5bdb645f1be2fd170bceaf1a5803a1a03f..89eff73a7919ed1a98f6420d8ad789b6784e699e 100644
+--- a/Swiftgram/SGSettingsUI/Sources/AyuGramDeletedChatViewer.swift
++++ b/Swiftgram/SGSettingsUI/Sources/AyuGramDeletedChatViewer.swift
+@@ -26,7 +26,8 @@ private final class AyuGramDeletedChatContents: ChatCustomContentsProtocol {
+         return nil
+     }
+ 
+-    init(context: AccountContext, peerId: EnginePeer.Id) {
++    init(context: AccountContext, peerId: EnginePeer.Id, initialQuery: String) {
++        self.query = initialQuery
+         self.disposable = (context.engine.ayuGramDeletedChatMessages(peerId: peerId)
+         |> deliverOnMainQueue).start(next: { [weak self] messages in
+             guard let self else {
+@@ -42,19 +43,13 @@ private final class AyuGramDeletedChatContents: ChatCustomContentsProtocol {
+     }
+ 
+     private func push() {
+-        let needle = self.query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
++        let needle = AyuDeletedQuery(self.query)
+         let filtered: [EngineMessage]
+         if needle.isEmpty {
+             filtered = self.messages
+         } else {
+             filtered = self.messages.filter { message in
+-                if message.text.lowercased().contains(needle) {
+-                    return true
+-                }
+-                if let author = message.author, author.debugDisplayTitle.lowercased().contains(needle) {
+-                    return true
+-                }
+-                return false
++                needle.matches(ayuDeletedSearchContent(message._asMessage()).key)
+             }
+         }
+         let entries = filtered.map { message in
+@@ -99,7 +94,7 @@ private final class AyuGramDeletedChatNode: ASDisplayNode, UITextFieldDelegate {
+     private let queryUpdated: (String) -> Void
+     private var placeholder: String
+ 
+-    init(chatController: ChatController, presentationData: PresentationData, placeholder: String, queryUpdated: @escaping (String) -> Void) {
++    init(chatController: ChatController, presentationData: PresentationData, placeholder: String, initialQuery: String, queryUpdated: @escaping (String) -> Void) {
+         self.chatController = chatController
+         self.queryUpdated = queryUpdated
+         self.placeholder = placeholder
+@@ -108,6 +103,7 @@ private final class AyuGramDeletedChatNode: ASDisplayNode, UITextFieldDelegate {
+         self.fieldBackgroundNode.cornerRadius = 18.0
+         self.fieldBackgroundNode.clipsToBounds = true
+         self.field = UITextField()
++        self.field.text = initialQuery
+ 
+         super.init()
+ 
+@@ -169,6 +165,7 @@ private final class AyuGramDeletedChatNode: ASDisplayNode, UITextFieldDelegate {
+ 
+ final class AyuGramDeletedChatViewController: ViewController {
+     private let context: AccountContext
++    private let initialQuery: String
+     private let contents: AyuGramDeletedChatContents
+     private let chatController: ChatController
+     private let more: ((ViewController) -> Void)?
+@@ -179,12 +176,13 @@ final class AyuGramDeletedChatViewController: ViewController {
+         return self.displayNode as! AyuGramDeletedChatNode
+     }
+ 
+-    init(context: AccountContext, peerId: EnginePeer.Id, title: String, more: ((ViewController) -> Void)?) {
++    init(context: AccountContext, peerId: EnginePeer.Id, title: String, initialQuery: String, more: ((ViewController) -> Void)?) {
+         self.context = context
++        self.initialQuery = initialQuery
+         self.more = more
+         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+         self.presentationData = presentationData
+-        let contents = AyuGramDeletedChatContents(context: context, peerId: peerId)
++        let contents = AyuGramDeletedChatContents(context: context, peerId: peerId, initialQuery: initialQuery)
+         self.contents = contents
+         self.chatController = context.sharedContext.makeChatController(context: context, chatLocation: .customChatContents, subject: .customChatContents(contents: contents), botStart: nil, mode: .standard(.embedded(invertDirection: false)), params: nil)
+ 
+@@ -229,7 +227,7 @@ final class AyuGramDeletedChatViewController: ViewController {
+ 
+     override func loadDisplayNode() {
+         let contents = self.contents
+-        self.displayNode = AyuGramDeletedChatNode(chatController: self.chatController, presentationData: self.presentationData, placeholder: i18n("Ayu.DeletedSearchText", self.presentationData.strings.baseLanguageCode), queryUpdated: { query in
++        self.displayNode = AyuGramDeletedChatNode(chatController: self.chatController, presentationData: self.presentationData, placeholder: i18n("Ayu.DeletedSearchText", self.presentationData.strings.baseLanguageCode), initialQuery: self.initialQuery, queryUpdated: { query in
+             contents.hashtagSearchUpdate(query: query)
+         })
+         self.chatController.parentController = self
+@@ -253,6 +251,6 @@ final class AyuGramDeletedChatViewController: ViewController {
+     }
+ }
+ 
+-func ayuGramDeletedChatViewer(context: AccountContext, peerId: EnginePeer.Id, title: String, more: ((ViewController) -> Void)? = nil) -> ViewController {
+-    return AyuGramDeletedChatViewController(context: context, peerId: peerId, title: title, more: more)
++func ayuGramDeletedChatViewer(context: AccountContext, peerId: EnginePeer.Id, title: String, initialQuery: String = "", more: ((ViewController) -> Void)? = nil) -> ViewController {
++    return AyuGramDeletedChatViewController(context: context, peerId: peerId, title: title, initialQuery: initialQuery, more: more)
+ }
+diff --git a/Swiftgram/SGSettingsUI/Sources/AyuGramDeletedChatsController.swift b/Swiftgram/SGSettingsUI/Sources/AyuGramDeletedChatsController.swift
+index 684a4bfda2fe79a96af8c3045ce05c286daca655..d84df0e1767a078a596705adcfd6772ae93af86b 100644
+--- a/Swiftgram/SGSettingsUI/Sources/AyuGramDeletedChatsController.swift
++++ b/Swiftgram/SGSettingsUI/Sources/AyuGramDeletedChatsController.swift
+@@ -11,10 +11,10 @@ import SGStrings
+ 
+ private final class DeletedChatsArguments {
+     let context: AccountContext
+-    let open: (AyuGramDeletedChat, EnginePeer?) -> Void
++    let open: (AyuGramDeletedChat, EnginePeer?, String) -> Void
+     let search: (String) -> Void
+ 
+-    init(context: AccountContext, open: @escaping (AyuGramDeletedChat, EnginePeer?) -> Void, search: @escaping (String) -> Void) {
++    init(context: AccountContext, open: @escaping (AyuGramDeletedChat, EnginePeer?, String) -> Void, search: @escaping (String) -> Void) {
+         self.context = context
+         self.open = open
+         self.search = search
+@@ -24,20 +24,20 @@ private final class DeletedChatsArguments {
+ private enum DeletedChatsEntry: ItemListNodeEntry {
+     case search(Int, String, String)
+     case header(Int, Int32, String)
+-    case chat(Int, Int32, AyuGramDeletedChat, EnginePeer?, Int, String)
++    case chat(Int, Int32, AyuGramDeletedChat, EnginePeer?, Int, String, String)
+     case info(Int, Int32, String)
+ 
+     var section: ItemListSectionId {
+         switch self {
+         case .search:
+             return 0
+-        case let .header(_, section, _), let .chat(_, section, _, _, _, _), let .info(_, section, _):
++        case let .header(_, section, _), let .chat(_, section, _, _, _, _, _), let .info(_, section, _):
+             return section
+         }
+     }
+     var stableId: Int {
+         switch self {
+-        case let .search(id, _, _), let .header(id, _, _), let .chat(id, _, _, _, _, _), let .info(id, _, _): return id
++        case let .search(id, _, _), let .header(id, _, _), let .chat(id, _, _, _, _, _, _), let .info(id, _, _): return id
+         }
+     }
+     static func < (lhs: DeletedChatsEntry, rhs: DeletedChatsEntry) -> Bool { lhs.stableId < rhs.stableId }
+@@ -47,8 +47,8 @@ private enum DeletedChatsEntry: ItemListNodeEntry {
+             return lId == rId && lText == rText && lPlaceholder == rPlaceholder
+         case let (.header(lId, lSection, lText), .header(rId, rSection, rText)):
+             return lId == rId && lSection == rSection && lText == rText
+-        case let (.chat(lId, lSection, lChat, lPeer, lCount, lDate), .chat(rId, rSection, rChat, rPeer, rCount, rDate)):
+-            return lId == rId && lSection == rSection && lChat == rChat && lPeer == rPeer && lCount == rCount && lDate == rDate
++        case let (.chat(lId, lSection, lChat, lPeer, lCount, lDate, lQuery), .chat(rId, rSection, rChat, rPeer, rCount, rDate, rQuery)):
++            return lId == rId && lSection == rSection && lChat == rChat && lPeer == rPeer && lCount == rCount && lDate == rDate && lQuery == rQuery
+         case let (.info(lId, lSection, lText), .info(rId, rSection, rText)):
+             return lId == rId && lSection == rSection && lText == rText
+         default:
+@@ -64,9 +64,9 @@ private enum DeletedChatsEntry: ItemListNodeEntry {
+             }, action: {}, dismissKeyboardOnEnter: true)
+         case let .header(_, _, text):
+             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
+-        case let .chat(_, _, chat, peer, count, detail):
++        case let .chat(_, _, chat, peer, count, detail, search):
+             let title = peer?.debugDisplayTitle ?? chat.title
+-            return ItemListDisclosureItem(presentationData: presentationData, context: args.context, iconPeer: peer, title: title.isEmpty ? "\(chat.peerId)" : title, label: "\(count)", additionalDetailLabel: detail, sectionId: self.section, style: .blocks, action: { args.open(chat, peer) })
++            return ItemListDisclosureItem(presentationData: presentationData, context: args.context, iconPeer: peer, title: title.isEmpty ? "\(chat.peerId)" : title, label: "\(count)", additionalDetailLabel: detail, sectionId: self.section, style: .blocks, action: { args.open(chat, peer, search) })
+         case let .info(_, _, text):
+             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+         }
+@@ -110,9 +110,9 @@ private typealias DeletedChatsItem = (chat: AyuGramDeletedChat, peer: EnginePeer
+ /// kept messages is grouped into private chats, groups and channels and can be searched
+ /// by chat name, username, author or text.
+ func ayuGramDeletedChatsController(context: AccountContext, onlyPeers: Set<Int64>? = nil, keptMessages: Bool = false) -> ViewController {
+-    var openImpl: ((AyuGramDeletedChat, EnginePeer?) -> Void)?
++    var openImpl: ((AyuGramDeletedChat, EnginePeer?, String) -> Void)?
+     let query = ValuePromise<String>("", ignoreRepeated: true)
+-    let arguments = DeletedChatsArguments(context: context, open: { chat, peer in openImpl?(chat, peer) }, search: { value in query.set(value) })
++    let arguments = DeletedChatsArguments(context: context, open: { chat, peer, search in openImpl?(chat, peer, search) }, search: { value in query.set(value) })
+     let reload = ValuePromise<Int>(0, ignoreRepeated: false)
+     let source: Signal<[DeletedChatsItem], NoError>
+     if keptMessages {
+@@ -141,25 +141,31 @@ func ayuGramDeletedChatsController(context: AccountContext, onlyPeers: Set<Int64
+         formatter.locale = Locale(identifier: locale)
+         formatter.dateStyle = .medium
+         formatter.timeStyle = .short
+-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "@", with: "")
++        let needle = AyuDeletedQuery(query)
+         var entries: [DeletedChatsEntry] = []
+         if keptMessages {
+             entries.append(.search(0, query, i18n("Ayu.DeletedSearch", locale)))
+         }
+-        var grouped: [DeletedChatsKind: [(DeletedChatsItem, String)]] = [:]
+-        for item in chats {
++        var grouped: [DeletedChatsKind: [(DeletedChatsItem, String, String)]] = [:]
++        for var item in chats {
+             var detail = formatter.string(from: Date(timeIntervalSince1970: TimeInterval(item.chat.deletedAt)))
++            var search = ""
+             if !needle.isEmpty {
+-                let title = (item.peer?.debugDisplayTitle ?? item.chat.title).lowercased()
+-                let username = (item.peer?.addressName ?? "").lowercased()
+-                if !title.contains(needle) && !username.contains(needle) {
+-                    guard let match = item.texts.first(where: { $0.key.contains(needle) }) else {
+-                        continue
+-                    }
+-                    detail = match.text
++                let title = item.peer?.debugDisplayTitle ?? item.chat.title
++                let username = item.peer?.addressName ?? ""
++                var hits = 0
++                for candidate in item.texts where needle.matches(candidate.key) {
++                    if hits == 0 { detail = needle.snippet(candidate.text) }
++                    hits += 1
++                }
++                if hits > 0 {
++                    item.count = hits
++                    search = query
++                } else if !needle.matches(AyuDeletedQuery.key(title + " @" + username)) {
++                    continue
+                 }
+             }
+-            grouped[ayuGramDeletedChatKind(peerId: item.chat.peerId, peer: item.peer), default: []].append((item, detail))
++            grouped[ayuGramDeletedChatKind(peerId: item.chat.peerId, peer: item.peer), default: []].append((item, detail, search))
+         }
+         let headers: [DeletedChatsKind: String] = [.user: "Ayu.DeletedSectionUsers", .group: "Ayu.DeletedSectionGroups", .channel: "Ayu.DeletedSectionChannels"]
+         for kind in [DeletedChatsKind.user, .group, .channel] {
+@@ -169,7 +175,7 @@ func ayuGramDeletedChatsController(context: AccountContext, onlyPeers: Set<Int64
+                 entries.append(.header(base, kind.rawValue, i18n(headers[kind] ?? "", locale)))
+             }
+             for (index, element) in items.enumerated() {
+-                entries.append(.chat(base + 1 + index, kind.rawValue, element.0.chat, element.0.peer, element.0.count, element.1))
++                entries.append(.chat(base + 1 + index, kind.rawValue, element.0.chat, element.0.peer, element.0.count, element.1, element.2))
+             }
+         }
+         if keptMessages {
+@@ -185,11 +191,11 @@ func ayuGramDeletedChatsController(context: AccountContext, onlyPeers: Set<Int64
+         return (state, (ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks), arguments))
+     }
+     let controller = ItemListController(context: context, state: signal)
+-    openImpl = { [weak controller] chat, peer in
++    openImpl = { [weak controller] chat, peer, search in
+         guard let controller else { return }
+         let peerId = EnginePeer.Id(chat.peerId)
+         let chatTitle = peer?.debugDisplayTitle ?? chat.title
+-        let viewer = ayuGramDeletedChatViewer(context: context, peerId: peerId, title: chatTitle.isEmpty ? "\(chat.peerId)" : chatTitle, more: { viewer in
++        let viewer = ayuGramDeletedChatViewer(context: context, peerId: peerId, title: chatTitle.isEmpty ? "\(chat.peerId)" : chatTitle, initialQuery: search, more: { viewer in
+         let controller = viewer
+         let data = context.sharedContext.currentPresentationData.with { $0 }
+         let locale = data.strings.baseLanguageCode
+diff --git a/Swiftgram/SGSettingsUI/Sources/AyuGramHistoryCardItem.swift b/Swiftgram/SGSettingsUI/Sources/AyuGramHistoryCardItem.swift
+index f2941672238408f9ca6a6e3ed88dd977722edd32..db763ab1748d9189a8d0378b59a9af35da097c03 100644
+--- a/Swiftgram/SGSettingsUI/Sources/AyuGramHistoryCardItem.swift
++++ b/Swiftgram/SGSettingsUI/Sources/AyuGramHistoryCardItem.swift
+@@ -315,6 +315,58 @@ final class AyuGramHistoryCardItem: AyuGramHistoryBaseItem {
+     override func makeNode() -> AyuGramHistoryBaseNode { AyuGramHistoryCardNode() }
+ }
+ 
++// Compare grapheme-safe tokens. Bound the work on long pasted or formatted messages.
++func ayuEditRanges(_ before: String, _ after: String) -> (removed: [NSRange], added: [NSRange]) {
++    guard before != after else { return ([], []) }
++    func tokens(_ text: String) -> ([Substring], [NSRange]) {
++        var words = [Substring]()
++        var ranges = [NSRange]()
++        var start = text.startIndex
++        var position = 0
++        while start < text.endIndex {
++            var end = text.index(after: start)
++            let first = text[start]
++            if first.isLetter || first.isNumber || first.isWhitespace {
++                while end < text.endIndex {
++                    let c = text[end]
++                    if first.isWhitespace ? !c.isWhitespace : !(c.isLetter || c.isNumber) { break }
++                    end = text.index(after: end)
++                }
++            }
++            let word = text[start ..< end]
++            words.append(word)
++            let length = word.utf16.count
++            ranges.append(NSRange(location: position, length: length))
++            position += length
++            start = end
++        }
++        return (words, ranges)
++    }
++    let (old, oldRanges) = tokens(before)
++    let (new, newRanges) = tokens(after)
++    if old.count + new.count > 600 {
++        var prefix = 0
++        var suffix = 0
++        let common = min(old.count, new.count)
++        while prefix < common && old[prefix] == new[prefix] { prefix += 1 }
++        while suffix < common - prefix && old[old.count - 1 - suffix] == new[new.count - 1 - suffix] { suffix += 1 }
++        func middle(_ spans: [NSRange]) -> [NSRange] {
++            guard prefix + suffix < spans.count else { return [] }
++            return [NSUnionRange(spans[prefix], spans[spans.count - 1 - suffix])]
++        }
++        return (middle(oldRanges), middle(newRanges))
++    }
++    var removed = [NSRange]()
++    var added = [NSRange]()
++    for change in new.difference(from: old) {
++        switch change {
++        case let .remove(offset, _, _): removed.append(oldRanges[offset])
++        case let .insert(offset, _, _): added.append(newRanges[offset])
++        }
++    }
++    return (removed, added)
++}
++
+ /// A tinted quote block with a coloured leading bar, an optional caption and the message text.
+ private final class AyuGramQuoteView: UIView {
+     private let bar = UIView()
+@@ -340,14 +392,23 @@ private final class AyuGramQuoteView: UIView {
+         return 8 + captionHeight + ayuGramTextHeight(text, font: textFont, width: width - 24) + 8
+     }
+ 
+-    func update(caption captionText: String?, text value: String, color: UIColor, textColor: UIColor, dark: Bool, width: CGFloat) -> CGFloat {
++    func update(caption captionText: String?, text value: String, changes: [NSRange], removed: Bool, color: UIColor, textColor: UIColor, dark: Bool, width: CGFloat) -> CGFloat {
+         backgroundColor = color.withMultipliedAlpha(dark ? 0.16 : 0.09)
+         bar.backgroundColor = color
+         caption.text = captionText
+         caption.textColor = color
+         caption.isHidden = captionText == nil
+-        text.text = value
+-        text.textColor = textColor
++        let body = NSMutableAttributedString(string: value, attributes: [
++            .font: AyuGramQuoteView.textFont, .foregroundColor: textColor
++        ])
++        for range in changes {
++            let shade = removed ? UIColor.systemRed : UIColor.systemGreen
++            body.addAttribute(.backgroundColor, value: shade.withAlphaComponent(dark ? 0.32 : 0.18), range: range)
++            if removed {
++                body.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range)
++            }
++        }
++        text.attributedText = body
+         let height = AyuGramQuoteView.height(caption: captionText, text: value, width: width)
+         bar.frame = CGRect(x: 0, y: 0, width: 3, height: height)
+         caption.frame = CGRect(x: 14, y: 8, width: width - 24, height: 16)
+@@ -537,18 +598,18 @@ private final class AyuGramHistoryCardNode: AyuGramHistoryBaseNode {
+         authorButton.isEnabled = record.authorId != nil
+         authorButton.accessibilityLabel = name
+ 
+-        // Body: the archived text, and for edits the current text below it.
++        let current = edited ? record.updatedText : nil
++        let changes = ayuEditRanges(record.text, current ?? record.text)
+         var bottom: CGFloat = 68
+         before.isHidden = record.text.isEmpty
+         if !record.text.isEmpty {
+-            let height = before.update(caption: edited ? i18n("Ayu.BeforeEdit", locale) : nil, text: record.text, color: eventColor, textColor: primary, dark: dark, width: inner)
++            let height = before.update(caption: edited ? i18n("Ayu.BeforeEdit", locale) : nil, text: record.text, changes: changes.removed, removed: true, color: eventColor, textColor: primary, dark: dark, width: inner)
+             before.frame = CGRect(x: 14, y: bottom, width: inner, height: height)
+             bottom = before.frame.maxY + 8
+         }
+-        let current = edited ? record.updatedText : nil
+         after.isHidden = current == nil
+         if let current {
+-            let height = after.update(caption: i18n("Ayu.HistoryNow", locale), text: current.isEmpty ? "—" : current, color: accent, textColor: primary, dark: dark, width: inner)
++            let height = after.update(caption: i18n("Ayu.HistoryNow", locale), text: current.isEmpty ? "—" : current, changes: changes.added, removed: false, color: accent, textColor: primary, dark: dark, width: inner)
+             after.frame = CGRect(x: 14, y: bottom, width: inner, height: height)
+             bottom = after.frame.maxY + 8
+         }
+diff --git a/Swiftgram/SGSettingsUI/Sources/AyuGramHistoryController.swift b/Swiftgram/SGSettingsUI/Sources/AyuGramHistoryController.swift
+index 571f37eaa0f03b613a61fbcc083ab90cb44cfb5b..4b8581d18b9b867365d860d06866b310512579fe 100644
+--- a/Swiftgram/SGSettingsUI/Sources/AyuGramHistoryController.swift
++++ b/Swiftgram/SGSettingsUI/Sources/AyuGramHistoryController.swift
+@@ -76,10 +76,11 @@ private func historyDayTitle(_ timestamp: Int32, locale: String) -> String {
+     return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
+ }
+ 
+-public func ayuGramHistoryController(context: AccountContext, messageId: MessageId? = nil, deletedIn: EnginePeer.Id? = nil, chat: EnginePeer.Id? = nil) -> ViewController {
++public func ayuGramHistoryController(context: AccountContext, messageId: MessageId? = nil, deletedIn: EnginePeer.Id? = nil, chat: EnginePeer.Id? = nil, editsFirst: Bool = false) -> ViewController {
++    let focusedMessageId = messageId
+     let records = Promise<[AyuGramHistoryEntry]>()
+     let policy = Promise<(AyuGramHistoryPolicy, [EnginePeer])>()
+-    let filter = ValuePromise<Int>(0, ignoreRepeated: true)
++    let filter = ValuePromise<Int>(editsFirst ? 2 : 0, ignoreRepeated: true)
+     let isMain = messageId == nil && deletedIn == nil && chat == nil
+     if let messageId {
+         records.set(context.engine.ayuGramMessageVersions(messageId: messageId))
+@@ -140,7 +141,13 @@ public func ayuGramHistoryController(context: AccountContext, messageId: Message
+         }
+         if visible.isEmpty {
+             let noChats = isMain && current.selectedChats.isEmpty
+-            entries.append(.empty(3, i18n(noChats ? "Ayu.HistoryNoChats" : deletedIn != nil ? "Ayu.ViewDeletedEmpty" : "Ayu.HistoryEmptyInfo", locale), noChats))
++            let key: String
++            if isMain && filterValue == 2 {
++                key = noChats ? "Ayu.EditSetup" : "Ayu.NoEdits"
++            } else {
++                key = noChats ? "Ayu.HistoryNoChats" : deletedIn != nil ? "Ayu.ViewDeletedEmpty" : "Ayu.HistoryEmptyInfo"
++            }
++            entries.append(.empty(3, i18n(key, locale), noChats))
+         }
+         // Records arrive newest first; group them under one header per calendar day.
+         let calendar = Calendar.current
+@@ -174,7 +181,7 @@ public func ayuGramHistoryController(context: AccountContext, messageId: Message
+                 entries.append(.setting(.action(id: 200000, section: .actions, actionType: .clear, text: i18n("Ayu.ClearHistory", locale), kind: .destructive)))
+             }
+         }
+-        let state = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(i18n(deletedIn != nil ? "Ayu.ViewDeleted" : "Ayu.History", locale)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
++        let state = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(i18n(deletedIn != nil ? "Ayu.ViewDeleted" : filterValue == 2 ? "Ayu.EditVersions" : "Ayu.History", locale)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+         return (state, (ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks), arguments))
+     }
+     let controller = ItemListController(context: context, state: signal)
+@@ -255,10 +262,15 @@ public func ayuGramHistoryController(context: AccountContext, messageId: Message
+             }
+             items.append(ActionSheetButtonItem(title: i18n("Ayu.HistoryDeleteEntry", locale), color: .destructive, action: { [weak sheet] in
+                 sheet?.dismissAnimated()
+-                if let deletedIn {
++                if event == "kept", let target = focusedMessageId {
++                    records.set(context.engine.ayuGramDeleteKeptMessage(peerId: target.peerId, messageId: target.id) |> mapToSignal { context.engine.ayuGramMessageVersions(messageId: target) })
++                } else if let deletedIn {
+                     records.set(context.engine.ayuGramDeleteKeptMessage(peerId: deletedIn, messageId: messageId) |> mapToSignal { context.engine.ayuGramKeptDeletedEntries(peerId: deletedIn) })
+                 } else {
+-                    records.set(context.engine.ayuGramDeleteHistoryEntry(peerId: peerId, messageId: messageId, event: event, timestamp: timestamp) |> mapToSignal { context.engine.ayuGramMessageHistory() })
++                    records.set(context.engine.ayuGramDeleteHistoryEntry(peerId: peerId, messageId: messageId, event: event, timestamp: timestamp) |> mapToSignal {
++                        if let target = focusedMessageId { return context.engine.ayuGramMessageVersions(messageId: target) }
++                        return context.engine.ayuGramMessageHistory()
++                    })
+                 }
+             }))
+             sheet.setItemGroups([
 diff --git a/Swiftgram/SGSettingsUI/Sources/AyuGramLinkGuard.swift b/Swiftgram/SGSettingsUI/Sources/AyuGramLinkGuard.swift
 index acfa6816e012dff9ee8e3c4e34554b47550a07bb..7005cdd7d8e301d2b323f71b6aed10f1487281c8 100644
 --- a/Swiftgram/SGSettingsUI/Sources/AyuGramLinkGuard.swift
@@ -7254,10 +7664,10 @@ index e64590041ed07feabbe7406a05c747b86a5abfd4..00000000000000000000000000000000
 -    })
 -}
 diff --git a/Swiftgram/SGSettingsUI/Sources/AyuGramSettingsScreen.swift b/Swiftgram/SGSettingsUI/Sources/AyuGramSettingsScreen.swift
-index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..41a274254e0683231134c60f21a59c8a3c689e52 100644
+index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa3a279ce8 100644
 --- a/Swiftgram/SGSettingsUI/Sources/AyuGramSettingsScreen.swift
 +++ b/Swiftgram/SGSettingsUI/Sources/AyuGramSettingsScreen.swift
-@@ -67,12 +67,12 @@ private enum AyuScreenToggle: Equatable {
+@@ -67,13 +67,14 @@ private enum AyuScreenToggle: Equatable {
      case ignoreProtection, screenshots
      case history, premium
      case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
@@ -7271,9 +7681,11 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..41a274254e0683231134c60f21a59c8a
 -    case history, appearance, update, checkUpdates, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
 +    case history, appearance, update, channel, developer, importChat, silentSending, sessionLog, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, larpStars, larpTon, video, deepLinks, hiddenChats
      case page(AyuScreenPage)
++    case deletedStyle, versions
  }
  
-@@ -263,8 +263,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
+ private enum AyuScreenTint: Equatable {
+@@ -263,11 +264,12 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
      entries.append(.link(id: 450, section: .assistant, link: .aiPersona, symbol: "person.fill", tint: .purple, title: s("Ayu.AIPersona"), label: AyuGramAssistantPreferences.persona.isEmpty ? "" : "✓"))
      entries.append(.toggle(id: 451, section: .assistant, key: .styleLearning, symbol: "text.bubble.fill", tint: .orange, title: s("Ayu.AIStyleLearn"), subtitle: s("Ayu.AIStyleLearnInfo"), value: AyuGramStyleLearning.enabled, enabled: true))
      entries.append(.link(id: 452, section: .assistant, link: .aiStyle, symbol: "signature", tint: .pink, title: s("Ayu.AIStyle"), label: AyuGramStyleLearning.notes.isEmpty ? "\(AyuGramStyleLearning.samples.count)" : "✓"))
@@ -7283,7 +7695,12 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..41a274254e0683231134c60f21a59c8a
  
      entries.append(.header(id: 500, section: .history, text: s("Ayu.History")))
      entries.append(.toggle(id: 510, section: .history, key: .history, symbol: "clock.arrow.circlepath", tint: .teal, title: s("Ayu.History"), subtitle: nil, value: privacy.messageHistory, enabled: true))
-@@ -279,12 +278,9 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
++    entries.append(.link(id: 512, section: .history, link: .deletedStyle, symbol: "paintpalette.fill", tint: .indigo, title: s("Ayu.DeletedStyle"), label: "\(Int((extra.deletedAlpha * 100).rounded()))%"))
++    entries.append(.link(id: 515, section: .history, link: .versions, symbol: "clock.arrow.circlepath", tint: .teal, title: s("Ayu.EditVersions"), label: ""))
+     entries.append(.link(id: 520, section: .history, link: .history, symbol: "trash.fill", tint: .red, title: s("Ayu.ViewDeleted"), label: ""))
+ 
+     entries.append(.header(id: 550, section: .transfer, text: s("Ayu.ChatTransferSection")))
+@@ -279,12 +281,9 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
      entries.append(.footer(id: 590, section: .video, text: s("Ayu.Video.SectionFooter")))
  
      entries.append(.header(id: 600, section: .client, text: s("Ayu.ClientSection")))
@@ -7296,7 +7713,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..41a274254e0683231134c60f21a59c8a
      if hasAppearance {
          entries.append(.link(id: 620, section: .client, link: .appearance, symbol: "paintbrush.fill", tint: .pink, title: data.strings.Appearance_Title, label: ""))
          entries.append(.toggle(id: 630, section: .client, key: .disableLiquidGlass, symbol: "drop.fill", tint: .teal, title: s("Ayu.DisableLiquidGlass"), subtitle: s("Ayu.DisableLiquidGlassInfo") + (extra.disableLiquidGlass != AyuLegacyUI.isEnabled ? "\n" + s("Ayu.RestartPending") : ""), value: extra.disableLiquidGlass, enabled: true))
-@@ -294,23 +290,16 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
+@@ -294,23 +293,16 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
      }
      entries.append(.footer(id: 650, section: .client, text: s("Ayu.LocalOnly")))
  
@@ -7320,7 +7737,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..41a274254e0683231134c60f21a59c8a
  
      entries.append(.header(id: 800, section: .donate, text: s("Ayu.DonateSection")))
      entries.append(.link(id: 810, section: .donate, link: .donate, symbol: "heart.fill", tint: .pink, title: s("Ayu.Donate"), label: ""))
-@@ -344,17 +333,13 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
+@@ -344,17 +336,13 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
      case .confirmStickers: settings.updateExtra { $0.confirmStickers = value }
      case .confirmGifs: settings.updateExtra { $0.confirmGifs = value }
      case .confirmRead: settings.updateExtra { $0.confirmReadReceipt = value }
@@ -7338,7 +7755,28 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..41a274254e0683231134c60f21a59c8a
      case .disableLiquidGlass:
          settings.updateExtra { $0.disableLiquidGlass = value }
          let data = context.sharedContext.currentPresentationData.with { $0 }
-@@ -435,10 +420,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
+@@ -421,7 +409,7 @@ func ayuGramHiddenChatsMenu(context: AccountContext, present: @escaping (ViewCon
+     present(textAlertController(context: context, title: i18n("Ayu.Hidden.Title", locale), text: i18n("Ayu.Hidden.Info", locale), actions: actions, actionLayout: .vertical))
+ }
+ 
+-private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, push: @escaping (ViewController) -> Void, present: @escaping (ViewController) -> Void) {
++private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, showStyle: ((UIViewController) -> Void)? = nil, push: @escaping (ViewController) -> Void, present: @escaping (ViewController) -> Void) {
+     switch link {
+     case .hiddenChats:
+         ayuGramHiddenChatsMenu(context: context, present: present)
+@@ -429,16 +417,18 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
+         push(ayuGramDeepLinksController(context: context))
+     case let .page(page):
+         push(ayuGramSettingsScreen(context: context, page: page))
++    case .versions:
++        push(ayuGramHistoryController(context: context, editsFirst: true))
++    case .deletedStyle:
++        let locale = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode
++        let sheet = AyuDeletedStyleController(locale: locale)
++        showStyle?(UINavigationController(rootViewController: sheet))
+     case .history:
+         push(ayuGramDeletedChatsController(context: context, keptMessages: true))
+     case .appearance:
          if let controller = ayuGramAppearanceEntryController(context: context) {
              push(controller)
          }
@@ -7349,7 +7787,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..41a274254e0683231134c60f21a59c8a
      case .larpStars:
          let data = context.sharedContext.currentPresentationData.with { $0 }
          present(promptController(context: context, text: i18n("Ayu.LarpStarsInfo", data.strings.baseLanguageCode), value: AyuGramLarpBalance.stars.map { "\($0)" } ?? "", placeholder: "1000000", characterLimit: 15, apply: { value in
-@@ -459,15 +440,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
+@@ -459,15 +449,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
          if let info = AyuGramUpdates.shared.availableUpdate {
              present(ayuGramUpdateAlert(context: context, info: info))
          }
@@ -7365,7 +7803,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..41a274254e0683231134c60f21a59c8a
      case .channel:
          ayuGramOpenLink(context: context, url: AyuGramUpdates.channelURL)
      case .donate:
-@@ -490,10 +462,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
+@@ -490,10 +471,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
              activity.popoverPresentationController?.sourceRect = CGRect(origin: CGPoint(x: view.bounds.midX, y: view.bounds.midY), size: CGSize(width: 1.0, height: 1.0))
          }
          window.presentNative(activity)
@@ -7376,7 +7814,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..41a274254e0683231134c60f21a59c8a
      case .importChat:
          ayuGramImportChat(context: context)
      case .searchEngine:
-@@ -554,8 +522,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
+@@ -554,8 +531,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
                  AyuGramAssistantPreferences.persona = value
              }
          }))
@@ -7385,7 +7823,15 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..41a274254e0683231134c60f21a59c8a
      case .video:
          push(ayuGramVideoSettingsController(context: context))
      case .aiModel:
-@@ -604,13 +570,9 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
+@@ -594,6 +569,7 @@ public func ayuGramSettingsScreen(context: AccountContext) -> ViewController {
+ }
+ 
+ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage) -> ViewController {
++    var showStyle: ((UIViewController) -> Void)?
+     var pushController: ((ViewController) -> Void)?
+     var presentController: ((ViewController) -> Void)?
+     let changes = Signal<Int, NoError> { subscriber in
+@@ -604,19 +580,15 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
          let updateObserver = NotificationCenter.default.addObserver(forName: AyuGramUpdates.didChange, object: nil, queue: .main) { _ in
              subscriber.putNext(0)
          }
@@ -7399,7 +7845,24 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..41a274254e0683231134c60f21a59c8a
          }
      }
      let arguments = AyuScreenArguments(toggle: { key, value in
-@@ -645,8 +607,6 @@ private enum AyuDeepTarget {
+         ayuScreenApplyToggle(context: context, key: key, value: value, present: { presentController?($0) })
+     }, open: { link in
+-        ayuScreenOpenLink(context: context, link: link, push: { pushController?($0) }, present: { presentController?($0) })
++        ayuScreenOpenLink(context: context, link: link, showStyle: showStyle, push: { pushController?($0) }, present: { presentController?($0) })
+     })
+     let hasAppearance = ayuGramHasAppearanceEntry
+     let signal = combineLatest(context.sharedContext.presentationData, changes)
+@@ -629,6 +601,9 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
+         return (state, (listState, arguments))
+     }
+     let controller = ItemListController(context: context, state: signal)
++    showStyle = { [weak controller] sheet in
++        controller?.present(sheet, animated: true)
++    }
+     pushController = { [weak controller] next in
+         (controller?.navigationController as? NavigationController)?.pushViewController(next)
+     }
+@@ -645,8 +620,6 @@ private enum AyuDeepTarget {
      case link(AyuScreenLink)
      case deletedChats
      case swiftgram
@@ -7408,7 +7871,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..41a274254e0683231134c60f21a59c8a
      case links
  }
  
-@@ -656,10 +616,6 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
+@@ -656,10 +629,6 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
      ("deletedchats", .deletedChats, "Ayu.DeepLink.DeletedChats", false),
      ("appearancesettings", .link(.appearance), "Ayu.DeepLink.Appearance", true),
      ("effects", .effects, "Ayu.DeepLink.Effects", true),
@@ -7419,7 +7882,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..41a274254e0683231134c60f21a59c8a
      ("assistant", .link(.assistant), "Ayu.Assistant", false),
      ("searchengine", .link(.searchEngine), "Ayu.SearchEngine", false),
      ("aiprovider", .link(.aiProvider), "Ayu.AIProvider", false),
-@@ -672,14 +628,11 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
+@@ -672,14 +641,11 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
      ("silentsending", .link(.silentSending), "Ayu.SilentSending", false),
      ("importchat", .link(.importChat), "Ayu.ImportChat", false),
      ("video", .link(.video), "Ayu.Video.Title", false),
@@ -7434,7 +7897,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..41a274254e0683231134c60f21a59c8a
      ("donate", .link(.donate), "Ayu.Donate", false),
      ("swiftgram", .swiftgram, "Swiftgram", false),
      ("links", .links, "Ayu.DeepLink.Title", false)
-@@ -687,13 +640,13 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
+@@ -687,13 +653,13 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
  
  private let ayuDeepAliases: [String: String] = [
      "ayugram": "settings", "main": "settings", "appearance": "appearancesettings", "messagehistory": "history",
@@ -7452,7 +7915,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..41a274254e0683231134c60f21a59c8a
  ]
  
  private let ayuDeepSettingsAliases: [String: String] = [
-@@ -727,11 +680,8 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
+@@ -727,11 +693,8 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
      ("copilot", .chatCopilot, "Ayu.CopilotToggle", false),
      ("stylelearning", .styleLearning, "Ayu.AIStyleLearn", false),
      ("localpremium", .premium, "Ayu.LocalPremium", false),
@@ -7464,7 +7927,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..41a274254e0683231134c60f21a59c8a
      ("disableliquidglass", .disableLiquidGlass, "Ayu.DisableLiquidGlass", true)
  ]
  
-@@ -843,11 +793,6 @@ public func ayuGramHandleDeepLink(context: AccountContext, url: URL, navigationC
+@@ -843,11 +806,6 @@ public func ayuGramHandleDeepLink(context: AccountContext, url: URL, navigationC
          push(ayuGramDeletedChatsController(context: context))
      case .swiftgram:
          push(sgSettingsController(context: context))
@@ -7476,6 +7939,165 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..41a274254e0683231134c60f21a59c8a
      case .links:
          push(ayuGramDeepLinksController(context: context))
      }
+@@ -929,3 +887,158 @@ public func ayuGramDeepLinksController(context: AccountContext) -> ViewControlle
+     }
+     return controller
+ }
++
++// MARK: Deleted message preview
++private final class AyuDeletedStyleController: UIViewController {
++    private let locale: String
++    private var draft = AyuGramSettings.shared.extra
++    private let sample = UILabel()
++    private let bubble = UIView()
++    private let stripe = UIView()
++    private let opacity = UISlider()
++    private let percent = UILabel()
++    private let palette = UIButton(type: .system)
++    private let showStripe = UISwitch()
++    private let strike = UISwitch()
++    private let time = UISwitch()
++
++    init(locale: String) {
++        self.locale = locale
++        super.init(nibName: nil, bundle: nil)
++    }
++
++    required init?(coder: NSCoder) { fatalError() }
++
++    override func viewDidLoad() {
++        super.viewDidLoad()
++        title = i18n("Ayu.DeletedStyle", locale)
++        navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .cancel, target: self, action: #selector(close))
++        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(save))
++        view.backgroundColor = .systemGroupedBackground
++        let scroll = UIScrollView()
++        let stack = UIStackView()
++        stack.axis = .vertical
++        stack.spacing = 18
++        scroll.translatesAutoresizingMaskIntoConstraints = false
++        stack.translatesAutoresizingMaskIntoConstraints = false
++        view.addSubview(scroll)
++        scroll.addSubview(stack)
++        NSLayoutConstraint.activate([
++            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
++            scroll.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
++            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
++            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
++            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 24),
++            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24),
++            stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 20),
++            stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -20),
++            stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -40)
++        ])
++        func titleLabel(_ key: String) -> UILabel {
++            let label = UILabel()
++            label.text = i18n(key, locale)
++            label.numberOfLines = 0
++            label.font = .preferredFont(forTextStyle: .body)
++            label.adjustsFontForContentSizeCategory = true
++            return label
++        }
++        func row(_ key: String, _ control: UIView) {
++            let row = UIStackView(arrangedSubviews: [titleLabel(key), control])
++            row.spacing = 12
++            row.alignment = .center
++            control.setContentHuggingPriority(.required, for: .horizontal)
++            control.setContentCompressionResistancePriority(.required, for: .horizontal)
++            stack.addArrangedSubview(row)
++        }
++        stack.addArrangedSubview(bubble)
++        bubble.layer.cornerRadius = 18
++        bubble.backgroundColor = .secondarySystemGroupedBackground
++        stripe.layer.cornerRadius = 1.5
++        sample.numberOfLines = 0
++        sample.font = .preferredFont(forTextStyle: .body)
++        sample.adjustsFontForContentSizeCategory = true
++        for child in [stripe, sample] {
++            child.translatesAutoresizingMaskIntoConstraints = false
++            bubble.addSubview(child)
++        }
++        NSLayoutConstraint.activate([
++            sample.leadingAnchor.constraint(equalTo: bubble.leadingAnchor, constant: 18),
++            sample.trailingAnchor.constraint(equalTo: bubble.trailingAnchor, constant: -16),
++            sample.topAnchor.constraint(equalTo: bubble.topAnchor, constant: 16),
++            sample.bottomAnchor.constraint(equalTo: bubble.bottomAnchor, constant: -16),
++            stripe.leadingAnchor.constraint(equalTo: bubble.leadingAnchor, constant: 6),
++            stripe.topAnchor.constraint(equalTo: bubble.topAnchor, constant: 10),
++            stripe.bottomAnchor.constraint(equalTo: bubble.bottomAnchor, constant: -10),
++            stripe.widthAnchor.constraint(equalToConstant: 3)
++        ])
++        percent.font = .monospacedDigitSystemFont(ofSize: 16, weight: .semibold)
++        row("Ayu.DeletedOpacity", percent)
++        opacity.minimumValue = 10
++        opacity.maximumValue = 100
++        opacity.value = Float((draft.deletedAlpha * 100).rounded())
++        opacity.accessibilityLabel = i18n("Ayu.DeletedOpacity", locale)
++        stack.addArrangedSubview(opacity)
++        palette.showsMenuAsPrimaryAction = true
++        row("Ayu.DeletedColor", palette)
++        updatePalette()
++        showStripe.isOn = draft.deletedStripe
++        strike.isOn = draft.deletedStrike
++        time.isOn = draft.showDeletionTime
++        for (key, control) in [("Ayu.DeletedStripe", showStripe), ("Ayu.DeletedStrike", strike), ("Ayu.DeletionTime", time)] {
++            row(key, control)
++            control.accessibilityLabel = i18n(key, locale)
++            control.addTarget(self, action: #selector(preview), for: .valueChanged)
++        }
++        opacity.addTarget(self, action: #selector(preview), for: .valueChanged)
++        let note = titleLabel("Ayu.DeletionTimeHint")
++        note.font = .preferredFont(forTextStyle: .footnote)
++        note.textColor = .secondaryLabel
++        stack.addArrangedSubview(note)
++        preview()
++    }
++
++    private func updatePalette() {
++        let names = ["Theme", "Red", "Violet", "Teal", "Amber"].map { i18n("Ayu.DeletedColor." + $0, locale) }
++        palette.setTitle(names[draft.deletedColor] + "  ▾", for: .normal)
++        palette.menu = UIMenu(children: names.enumerated().map { index, name in
++            UIAction(title: name, state: draft.deletedColor == index ? .on : .off) { [weak self] _ in
++                self?.draft.deletedColor = index
++                self?.updatePalette()
++                self?.preview()
++            }
++        })
++    }
++
++    @objc private func preview() {
++        let value = Int(opacity.value.rounded())
++        percent.text = "\(value)%"
++        opacity.accessibilityValue = percent.text
++        bubble.alpha = CGFloat(value) / 100
++        let color = draft.deletedRGB.map { UIColor(rgb: $0) }
++        stripe.isHidden = !showStripe.isOn
++        stripe.backgroundColor = color ?? UIColor(rgb: 0xe44754)
++        let text = NSMutableAttributedString(string: i18n("Ayu.DeletedExample", locale), attributes: [
++            .foregroundColor: color ?? UIColor.label,
++            .strikethroughStyle: strike.isOn ? NSUnderlineStyle.single.rawValue : 0
++        ])
++        text.append(NSAttributedString(string: time.isOn ? "\n12:40   🗑︎ 12:43" : "\n🗑︎ 12:40", attributes: [
++            .foregroundColor: UIColor.secondaryLabel, .font: UIFont.preferredFont(forTextStyle: .caption1)
++        ]))
++        sample.attributedText = text
++    }
++
++    @objc private func close() { dismiss(animated: true) }
++
++    @objc private func save() {
++        let value = Int(opacity.value.rounded())
++        AyuGramSettings.shared.updateExtra {
++            $0.dimDeletedMessages = value < 100
++            if value < 100 { $0.deletedOpacity = value }
++            $0.deletedColor = self.draft.deletedColor
++            $0.deletedStripe = self.showStripe.isOn
++            $0.deletedStrike = self.strike.isOn
++            $0.showDeletionTime = self.time.isOn
++        }
++        close()
++    }
++}
 diff --git a/Swiftgram/SGSettingsUI/Sources/AyuGramStyleLearning.swift b/Swiftgram/SGSettingsUI/Sources/AyuGramStyleLearning.swift
 index 417f2936ba1c009e5d59d4b420472b9850167aaf..26d21143e1a1a2130e6a572fba167cfc7c3e2362 100644
 --- a/Swiftgram/SGSettingsUI/Sources/AyuGramStyleLearning.swift
@@ -9779,10 +10401,34 @@ index fbfe779f732d798845cbf041b6dd94263c72a91c..82fdd4d8b7ef1de8d09b7b085f79e9bc
              return true
          }
 diff --git a/Swiftgram/SGSimpleSettings/Sources/AyuGramSettings.swift b/Swiftgram/SGSimpleSettings/Sources/AyuGramSettings.swift
-index 15172dd0f9b08fced4ddb820b25722ba7d588daf..851798f546b97fd03e14917fbe3a3d7aab320b7d 100644
+index 15172dd0f9b08fced4ddb820b25722ba7d588daf..01a26bd31e7b2dc52f08b67bd821fa89b9360c00 100644
 --- a/Swiftgram/SGSimpleSettings/Sources/AyuGramSettings.swift
 +++ b/Swiftgram/SGSimpleSettings/Sources/AyuGramSettings.swift
-@@ -184,9 +184,7 @@ public struct AyuGramExtraSettings: Codable, Equatable {
+@@ -180,13 +180,31 @@ public struct AyuGramExtraSettings: Codable, Equatable {
+     public var disableLinkWarning = false
+     public var disableGreetingSticker = false
+     public var dimDeletedMessages = false
++    public var deletedOpacity = 50
++    public var deletedColor = 0
++    public var deletedStripe = false
++    public var deletedStrike = false
++    public var showDeletionTime = true
++
++    public var deletedAlpha: Double {
++        dimDeletedMessages ? Double(min(100, max(10, deletedOpacity))) / 100.0 : 1.0
++    }
++
++    public var deletedRGB: UInt32? {
++        switch deletedColor {
++        case 1: return 0xe44754
++        case 2: return 0x8b66e8
++        case 3: return 0x129783
++        case 4: return 0xd07918
++        default: return nil
++        }
++    }
++
+     public var repeatMessage = true
      public var confirmStickers = false
      public var confirmGifs = false
      public var confirmReadReceipt = true
@@ -9793,7 +10439,16 @@ index 15172dd0f9b08fced4ddb820b25722ba7d588daf..851798f546b97fd03e14917fbe3a3d7a
      /// Keeps the app running in the background with silent audio and posts local notifications: 0 off, -1 always, else minutes after leaving the app.
  
      public var sendsSilently: Bool {
-@@ -216,7 +214,6 @@ public struct AyuGramExtraSettings: Codable, Equatable {
+@@ -212,11 +230,15 @@ public struct AyuGramExtraSettings: Codable, Equatable {
+         self.disableLinkWarning = try container.decodeIfPresent(Bool.self, forKey: .disableLinkWarning) ?? defaults.disableLinkWarning
+         self.disableGreetingSticker = try container.decodeIfPresent(Bool.self, forKey: .disableGreetingSticker) ?? defaults.disableGreetingSticker
+         self.dimDeletedMessages = try container.decodeIfPresent(Bool.self, forKey: .dimDeletedMessages) ?? defaults.dimDeletedMessages
++        self.deletedOpacity = min(100, max(10, try container.decodeIfPresent(Int.self, forKey: .deletedOpacity) ?? defaults.deletedOpacity))
++        self.deletedColor = min(4, max(0, try container.decodeIfPresent(Int.self, forKey: .deletedColor) ?? defaults.deletedColor))
++        self.deletedStripe = try container.decodeIfPresent(Bool.self, forKey: .deletedStripe) ?? defaults.deletedStripe
++        self.deletedStrike = try container.decodeIfPresent(Bool.self, forKey: .deletedStrike) ?? defaults.deletedStrike
++        self.showDeletionTime = try container.decodeIfPresent(Bool.self, forKey: .showDeletionTime) ?? defaults.showDeletionTime
+         self.repeatMessage = try container.decodeIfPresent(Bool.self, forKey: .repeatMessage) ?? defaults.repeatMessage
          self.confirmStickers = try container.decodeIfPresent(Bool.self, forKey: .confirmStickers) ?? defaults.confirmStickers
          self.confirmGifs = try container.decodeIfPresent(Bool.self, forKey: .confirmGifs) ?? defaults.confirmGifs
          self.confirmReadReceipt = try container.decodeIfPresent(Bool.self, forKey: .confirmReadReceipt) ?? defaults.confirmReadReceipt
@@ -9966,9 +10621,18 @@ index 331586aa410273d244afe03ed00052a964e860f3..7fe56292dc8dab05c3d021230c48b1c1
  
  public let i18n = SGLocalizationManager.shared.localizedString
 diff --git a/Swiftgram/SGStrings/Strings/en.lproj/SGLocalizable.strings b/Swiftgram/SGStrings/Strings/en.lproj/SGLocalizable.strings
-index 8fce36477aa766891ce2b1e493e2fbc4fa67923e..fd2bb43ad1f35a8d688bc46f6857b38a20289b84 100644
+index 8fce36477aa766891ce2b1e493e2fbc4fa67923e..da00c5b853f00b2f5761d5c56b5cf377e089488c 100644
 --- a/Swiftgram/SGStrings/Strings/en.lproj/SGLocalizable.strings
 +++ b/Swiftgram/SGStrings/Strings/en.lproj/SGLocalizable.strings
+@@ -73,7 +73,7 @@
+ "Ayu.HistorySubtitle" = "Deleted and edited messages from your chosen chats, kept only on this device.";
+ "Ayu.HistoryAll" = "All";
+ "Ayu.HistoryEdited" = "Edited";
+-"Ayu.HistoryNow" = "Now";
++"Ayu.HistoryNow" = "After edit";
+ "Ayu.HistoryShowMessage" = "Show in chat";
+ "Ayu.HistoryOpenChat" = "Open chat";
+ "Ayu.HistoryStopSaving" = "Stop saving this chat";
 @@ -498,6 +498,8 @@
  "Ayu.AIKey" = "API key";
  "Ayu.AIKeyNone" = "Not set";
@@ -9978,10 +10642,40 @@ index 8fce36477aa766891ce2b1e493e2fbc4fa67923e..fd2bb43ad1f35a8d688bc46f6857b38a
  "Ayu.AIFooter" = "The search engine is used for the web search row in chat search. The assistant talks to the selected provider directly from your device. AyuGram and Pollinations work without a key; Groq, Gemini and OpenRouter give free keys on their sites.";
  "Ayu.AIPlaceholder" = "Ask anything";
  "Ayu.AIClear" = "Clear";
+@@ -1008,3 +1010,20 @@
+ "Ayu.AIServerHelpInfo" = "With your own key: questions about recent events, drawing after your key fails and voice transcription (except Groq) go through the AyuGram server. Turn off to use only your key.";
+ "Ayu.AIServerHelpOffImage" = "Your key could not draw the picture and AyuGram server help is off.";
+ "Ayu.AIServerHelpOffVoice" = "Voice transcription with your own key works only with Groq. Turn on AyuGram server help or pick Groq.";
++
++"Ayu.DeletedStyle" = "Deleted message style";
++"Ayu.DeletedExample" = "Meet tomorrow at seven?";
++"Ayu.DeletedOpacity" = "Opacity";
++"Ayu.DeletedStripe" = "Side stripe";
++"Ayu.DeletedStrike" = "Strikethrough";
++"Ayu.DeletedColor" = "Text color";
++"Ayu.DeletedColor.Theme" = "Chat default";
++"Ayu.DeletedColor.Red" = "Red";
++"Ayu.DeletedColor.Violet" = "Violet";
++"Ayu.DeletedColor.Teal" = "Teal";
++"Ayu.DeletedColor.Amber" = "Amber";
++"Ayu.DeletionTime" = "Deletion time";
++"Ayu.DeletionTimeHint" = "The time beside the bin shows when AyuGram received the deletion event. The actual deletion may have happened earlier.";
++"Ayu.EditVersions" = "Edit history";
++"Ayu.EditSetup" = "Add chats to record each edit. For other chats, the original and latest text are shown when available.";
++"Ayu.NoEdits" = "No edits recorded in the selected chats yet.";
 diff --git a/Swiftgram/SGStrings/Strings/ru.lproj/SGLocalizable.strings b/Swiftgram/SGStrings/Strings/ru.lproj/SGLocalizable.strings
-index 9443b935bd59e5b07e9c9a104297df4ec05e415e..bb32d951c32576a95f603af2a5e06a3349b0acaf 100644
+index 9443b935bd59e5b07e9c9a104297df4ec05e415e..33f2b14595de8ed99edf1619d0be8f962dd25ba4 100644
 --- a/Swiftgram/SGStrings/Strings/ru.lproj/SGLocalizable.strings
 +++ b/Swiftgram/SGStrings/Strings/ru.lproj/SGLocalizable.strings
+@@ -73,7 +73,7 @@
+ "Ayu.HistorySubtitle" = "Удалённые и изменённые сообщения из выбранных чатов. Хранятся только на этом устройстве.";
+ "Ayu.HistoryAll" = "Все";
+ "Ayu.HistoryEdited" = "Изменено";
+-"Ayu.HistoryNow" = "Сейчас";
++"Ayu.HistoryNow" = "После изменения";
+ "Ayu.HistoryShowMessage" = "Показать в чате";
+ "Ayu.HistoryOpenChat" = "Открыть чат";
+ "Ayu.HistoryStopSaving" = "Перестать сохранять этот чат";
 @@ -493,6 +493,8 @@
  "Ayu.AIKey" = "API-ключ";
  "Ayu.AIKeyNone" = "Не задан";
@@ -9991,6 +10685,27 @@ index 9443b935bd59e5b07e9c9a104297df4ec05e415e..bb32d951c32576a95f603af2a5e06a33
  "Ayu.AIFooter" = "Поисковик используется для строки веб-поиска в поиске по чатам. Ассистент обращается к выбранному провайдеру напрямую с устройства. AyuGram и Pollinations работают без ключа; Groq, Gemini и OpenRouter дают бесплатные ключи на своих сайтах.";
  "Ayu.AIPlaceholder" = "Спросите что угодно";
  "Ayu.AIClear" = "Очистить";
+@@ -1003,3 +1005,20 @@
+ "Ayu.AIServerHelpInfo" = "Если стоит свой ключ: вопросы про свежие события, рисование после ошибки твоего ключа и расшифровка голоса (кроме Groq) идут через сервер AyuGram. Выключи, чтобы всё шло только через твой ключ.";
+ "Ayu.AIServerHelpOffImage" = "Твой ключ не смог нарисовать картинку, а помощь сервера AyuGram выключена.";
+ "Ayu.AIServerHelpOffVoice" = "Расшифровка голоса со своим ключом работает только с Groq. Включи помощь сервера AyuGram или выбери Groq.";
++
++"Ayu.DeletedStyle" = "Вид удалённых сообщений";
++"Ayu.DeletedExample" = "Встретимся завтра в семь?";
++"Ayu.DeletedOpacity" = "Непрозрачность";
++"Ayu.DeletedStripe" = "Полоска сбоку";
++"Ayu.DeletedStrike" = "Зачёркнутый текст";
++"Ayu.DeletedColor" = "Цвет текста";
++"Ayu.DeletedColor.Theme" = "Как в чате";
++"Ayu.DeletedColor.Red" = "Красный";
++"Ayu.DeletedColor.Violet" = "Фиолетовый";
++"Ayu.DeletedColor.Teal" = "Бирюзовый";
++"Ayu.DeletedColor.Amber" = "Янтарный";
++"Ayu.DeletionTime" = "Время удаления";
++"Ayu.DeletionTimeHint" = "Рядом с корзиной указано время, когда AyuGram получил событие удаления. Оно может отличаться от времени действия автора.";
++"Ayu.EditVersions" = "История изменений";
++"Ayu.EditSetup" = "Добавьте чаты, чтобы записывать каждую правку. Для остальных чатов доступны исходный и последний текст, если они сохранены.";
++"Ayu.NoEdits" = "В выбранных чатах пока нет сохранённых правок.";
 diff --git a/Telegram/BUILD b/Telegram/BUILD
 index 89a71d38335f6b3f26805ecea358f6bdf534393a..a5633ca38da24ea52e132d61530d4096e088888b 100644
 --- a/Telegram/BUILD
@@ -10454,6 +11169,115 @@ index 126d1c189b02e511fc855d26ef50873923da4919..63382ae6d0598a23ba42a7418b85c6e4
          self.data = try container.decodeIfPresent(JSON.self, forKey: "data")
          self.hash = (try container.decodeIfPresent(Int32.self, forKey: "storedHash")) ?? 0
      }
+diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Messages/AyuGramDeletedChats.swift b/submodules/TelegramCore/Sources/TelegramEngine/Messages/AyuGramDeletedChats.swift
+index 0b9203a1ddac0d98efa10cc19a2fc828a591e17e..9829a6d32e4d86201e40573b1622519786d1a5ca 100644
+--- a/submodules/TelegramCore/Sources/TelegramEngine/Messages/AyuGramDeletedChats.swift
++++ b/submodules/TelegramCore/Sources/TelegramEngine/Messages/AyuGramDeletedChats.swift
+@@ -3,6 +3,41 @@ import Postbox
+ import SwiftSignalKit
+ import SGSimpleSettings
+ 
++/// The same local matching rules are used for the chat list and for the selected chat.
++public struct AyuDeletedQuery {
++    private let terms: [String]
++    public var isEmpty: Bool { terms.isEmpty }
++    public static func key(_ value: String) -> String {
++        value.lowercased().replacingOccurrences(of: "ё", with: "е")
++    }
++    public init(_ value: String) {
++        self.terms = Self.key(value).split(whereSeparator: { $0.isWhitespace }).map(String.init)
++    }
++    public func matches(_ key: String) -> Bool {
++        terms.allSatisfy { key.contains($0) }
++    }
++    public func snippet(_ text: String) -> String {
++        let start = terms.compactMap { term in
++            text.range(of: term, options: [.caseInsensitive, .diacriticInsensitive])?.lowerBound
++        }.min() ?? text.startIndex
++        let left = text.index(start, offsetBy: -25, limitedBy: text.startIndex) ?? text.startIndex
++        let part = text[left...].prefix(115)
++        return (left == text.startIndex ? "" : "…") + part.replacingOccurrences(of: "\n", with: " ") + (part.endIndex == text.endIndex ? "" : "…")
++    }
++}
++
++public func ayuDeletedSearchContent(_ message: Message) -> (text: String, key: String) {
++    let author = message.author?.debugDisplayTitle ?? ""
++    let username = message.author?.addressName ?? ""
++    var body = ayuGramContentText(text: message.text, attributes: message.attributes)
++    for case let file as TelegramMediaFile in message.media {
++        if let name = file.fileName, !name.isEmpty { body += (body.isEmpty ? "" : " ") + name }
++    }
++    let text = author.isEmpty ? body : author + ": " + body
++    let alias = username.isEmpty ? "" : " @" + username
++    return (text, AyuDeletedQuery.key(text + alias))
++}
++
+ /// A chat whose whole history was deleted while Save Deleted Messages kept copies of it.
+ /// Its kept messages are never pruned until the chat is removed from the list.
+ public struct AyuGramDeletedChat: Codable, Equatable {
+@@ -129,13 +164,7 @@ public extension TelegramEngine {
+                 guard !copies.isEmpty else { continue }
+                 remaining.append(id)
+                 let deletedAt = copies.compactMap { $0.ayuHistory?.deletedAt }.max() ?? copies.last?.timestamp ?? 0
+-                let texts = copies.reversed().map { message -> (text: String, key: String) in
+-                    let author = message.author?.debugDisplayTitle ?? ""
+-                    let username = message.author?.addressName ?? ""
+-                    let body = String(ayuGramContentText(text: message.text, attributes: message.attributes).prefix(300))
+-                    let text = author.isEmpty ? body : author + ": " + body
+-                    return (text, (author + " @" + username + " " + body).lowercased())
+-                }
++                let texts = copies.reversed().map(ayuDeletedSearchContent)
+                 result.append((peerId, transaction.getPeer(peerId).map(EnginePeer.init), copies.count, deletedAt, texts))
+             }
+             if remaining.count != ayuGramLoadKeptPeers(transaction: transaction).count {
+diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Messages/AyuGramMessageHistory.swift b/submodules/TelegramCore/Sources/TelegramEngine/Messages/AyuGramMessageHistory.swift
+index 55a0a3d929f73fa58095a8396087cc3fe0d4ae75..f530fec1dc33026841a94b3bd19dd8416ccf3e19 100644
+--- a/submodules/TelegramCore/Sources/TelegramEngine/Messages/AyuGramMessageHistory.swift
++++ b/submodules/TelegramCore/Sources/TelegramEngine/Messages/AyuGramMessageHistory.swift
+@@ -342,15 +342,19 @@ public extension TelegramEngine {
+     func ayuGramMessageVersions(messageId: MessageId) -> Signal<[AyuGramHistoryEntry], NoError> {
+         return combineLatest(self.ayuGramMessageHistory(), self.account.postbox.messageView(messageId))
+         |> map { entries, view -> [AyuGramHistoryEntry] in
+-            let records = entries.filter { $0.peerId == messageId.peerId.toInt64() && $0.messageId == messageId.id }
+-            guard !records.contains(where: { $0.event == "edited" }), let message = view.message, let history = message.ayuHistory,
+-                  let editedAt = history.editedAt, !history.originalText.isEmpty, history.originalText != ayuGramContentText(text: message.text, attributes: message.attributes) else {
+-                return records
+-            }
++            var records = entries.filter { $0.peerId == messageId.peerId.toInt64() && $0.messageId == messageId.id }
++            guard let message = view.message, let history = message.ayuHistory else { return records }
++            let current = ayuGramContentText(text: message.text, attributes: message.attributes)
+             let peerTitle = message.peers[message.id.peerId].map { String($0.debugDisplayTitle.prefix(256)) } ?? ""
+             let author = String((message.author?.debugDisplayTitle ?? "").prefix(256))
+-            let original = AyuGramHistoryEntry(peerId: messageId.peerId.toInt64(), messageId: messageId.id, peerTitle: peerTitle, author: author, text: history.originalText, event: "edited", timestamp: editedAt, photoFileName: nil, photoResourceId: nil, authorId: message.author?.id.toInt64(), messageTimestamp: message.timestamp, mediaKind: nil, mediaTitle: nil, updatedText: ayuGramContentText(text: message.text, attributes: message.attributes))
+-            return [original] + records
++            if let deletedAt = history.deletedAt, messageId.namespace == Namespaces.Message.Cloud,
++               !records.contains(where: { $0.event == "deleted" }) {
++                records.insert(AyuGramHistoryEntry(peerId: messageId.peerId.toInt64(), messageId: messageId.id, peerTitle: peerTitle, author: author, text: current, event: "kept", timestamp: deletedAt, authorId: message.author?.id.toInt64(), messageTimestamp: message.timestamp), at: 0)
++            }
++            guard !records.contains(where: { $0.event == "edited" }), let editedAt = history.editedAt,
++                  !history.originalText.isEmpty, history.originalText != current else { return records }
++            let original = AyuGramHistoryEntry(peerId: messageId.peerId.toInt64(), messageId: messageId.id, peerTitle: peerTitle, author: author, text: history.originalText, event: "edited", timestamp: editedAt, photoFileName: nil, photoResourceId: nil, authorId: message.author?.id.toInt64(), messageTimestamp: message.timestamp, mediaKind: nil, mediaTitle: nil, updatedText: current)
++            return records + [original]
+         }
+     }
+     func ayuGramClearMessageHistory() -> Signal<Void, NoError> {
+diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Messages/AyuGramRetainedMessages.swift b/submodules/TelegramCore/Sources/TelegramEngine/Messages/AyuGramRetainedMessages.swift
+index 1ea228b78656a4b2d28e162ac8089899f29ddb68..6b41411ca8094f2f89fa59bf1787602e058b729c 100644
+--- a/submodules/TelegramCore/Sources/TelegramEngine/Messages/AyuGramRetainedMessages.swift
++++ b/submodules/TelegramCore/Sources/TelegramEngine/Messages/AyuGramRetainedMessages.swift
+@@ -198,3 +198,12 @@ private func ayuGramBlocksText(_ blocks: [InstantPageBlock]) -> String {
+     }
+     return ayuGramJoined(pieces)
+ }
++
++public extension Message {
++    var ayuDeletedTextStyle: (color: UInt32?, strike: Bool)? {
++        guard self.ayuHistory?.deletedAt != nil else { return nil }
++        let style = AyuGramSettings.shared.extra
++        guard style.deletedStrike || style.deletedRGB != nil else { return nil }
++        return (style.deletedRGB, style.deletedStrike)
++    }
++}
 diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Messages/TelegramEngineMessages.swift b/submodules/TelegramCore/Sources/TelegramEngine/Messages/TelegramEngineMessages.swift
 index 4a1d83f37b32c762ce541a291f7a72b487235c55..8ec95e94bb61d1cb277e488a2db18503515fa615 100644
 --- a/submodules/TelegramCore/Sources/TelegramEngine/Messages/TelegramEngineMessages.swift
@@ -10544,6 +11368,137 @@ index 2332c8357eee5cd573db6837ac6ab74140e05855..0f5ae99e7b69a97056c3e3c14a1f1bfa
      visibility = ["//visibility:public"],
  )
  
+diff --git a/submodules/TelegramUI/Components/Chat/ChatMessageBubbleItemNode/Sources/ChatMessageBubbleItemNode.swift b/submodules/TelegramUI/Components/Chat/ChatMessageBubbleItemNode/Sources/ChatMessageBubbleItemNode.swift
+index e0da46f1c33c0d410eeb1101d72054fe8309a263..d6494f4dc39b2ed12a448cf397c891e53e367b7f 100644
+--- a/submodules/TelegramUI/Components/Chat/ChatMessageBubbleItemNode/Sources/ChatMessageBubbleItemNode.swift
++++ b/submodules/TelegramUI/Components/Chat/ChatMessageBubbleItemNode/Sources/ChatMessageBubbleItemNode.swift
+@@ -813,6 +813,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
+     private let shadowNode: ChatMessageShadowNode
+     private var clippingNode: ChatMessageBubbleClippingNode
+     /// Without bubbles, a card's outline (polls, checklists, giveaways, calls); nil for every other message.
++    private var ayuDeletedStripe: ASDisplayNode?
+     private var bubblelessCardOutlineNode: ASImageNode?
+     /// Without bubbles, the torn edges of the strip the chat tears around content this build cannot show (see
+     /// `updateBubblelessTear`); nil for every other message.
+@@ -4577,6 +4578,23 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
+         
+         let previousBackgroundFrame = strongSelf.backgroundNode.backgroundFrame
+         strongSelf.backgroundNode.backgroundFrame = backgroundFrame
++        if item.message.ayuHistory?.deletedAt != nil, AyuGramSettings.shared.extra.deletedStripe, backgroundFrame.height > 16.0 {
++            let stripe: ASDisplayNode
++            if let current = strongSelf.ayuDeletedStripe {
++                stripe = current
++            } else {
++                stripe = ASDisplayNode()
++                stripe.isUserInteractionEnabled = false
++                stripe.cornerRadius = 1.5
++                strongSelf.mainContextSourceNode.contentNode.addSubnode(stripe)
++                strongSelf.ayuDeletedStripe = stripe
++            }
++            stripe.backgroundColor = UIColor(rgb: AyuGramSettings.shared.extra.deletedRGB ?? 0xe44754)
++            stripe.frame = CGRect(x: backgroundFrame.minX + 5.0, y: backgroundFrame.minY + 8.0, width: 3.0, height: backgroundFrame.height - 16.0)
++        } else if let stripe = strongSelf.ayuDeletedStripe {
++            stripe.removeFromSupernode()
++            strongSelf.ayuDeletedStripe = nil
++        }
+         
+         // Without bubbles a card is its bubble's outline alone, starting below its author header; the clipping node and
+         // every content frame still use the full `backgroundFrame`. Two pixels further out than a bubble's, the stroke
+diff --git a/submodules/TelegramUI/Components/Chat/ChatMessageDateAndStatusNode/Sources/StringForMessageTimestampStatus.swift b/submodules/TelegramUI/Components/Chat/ChatMessageDateAndStatusNode/Sources/StringForMessageTimestampStatus.swift
+index 860ca118b892cb1d72f1ddc41068f6aa91c38494..b56f3d9a698850302d5ead0ee8c17bc8fd648ad0 100644
+--- a/submodules/TelegramUI/Components/Chat/ChatMessageDateAndStatusNode/Sources/StringForMessageTimestampStatus.swift
++++ b/submodules/TelegramUI/Components/Chat/ChatMessageDateAndStatusNode/Sources/StringForMessageTimestampStatus.swift
+@@ -1,4 +1,5 @@
+ import Foundation
++import SGSimpleSettings
+ import TelegramCore
+ import TelegramPresentationData
+ import TelegramUIPreferences
+@@ -258,6 +259,13 @@ public func stringForMessageTimestampStatus(
+         }
+     }
+     
+-    if message._asMessage().ayuHistory?.deletedAt != nil { dateText = "🗑︎ " + dateText }
++    if let deletedAt = message._asMessage().ayuHistory?.deletedAt {
++        if AyuGramSettings.shared.extra.showDeletionTime {
++            let removed = stringForMessageTimestamp(timestamp: deletedAt, dateTimeFormat: dateTimeFormat)
++            dateText += "  🗑︎ " + removed
++        } else {
++            dateText = "🗑︎ " + dateText
++        }
++    }
+     return dateText
+ }
+diff --git a/submodules/TelegramUI/Components/Chat/ChatMessageItemView/Sources/ChatMessageItemView.swift b/submodules/TelegramUI/Components/Chat/ChatMessageItemView/Sources/ChatMessageItemView.swift
+index 3fee0463a33ff55c464f234771f2ee8978d884ee..334deae08f8a89540e0baaa6f9743570d78c8ce3 100644
+--- a/submodules/TelegramUI/Components/Chat/ChatMessageItemView/Sources/ChatMessageItemView.swift
++++ b/submodules/TelegramUI/Components/Chat/ChatMessageItemView/Sources/ChatMessageItemView.swift
+@@ -707,6 +707,10 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
+         self.scrollTiltProvider = nil
+         self.frame = CGRect()
+         self.wasFilteredKeywordTested = false
++        if self.ayuDimmed || self.matchedFilterKeyword != nil {
++            self.alpha = 1.0
++            self.ayuDimmed = false
++        }
+         self.matchedFilterKeyword = nil
+     }
+     
+@@ -724,13 +728,11 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
+         }
+         self.wasFilteredKeywordTested = true
+         if self.matchedFilterKeyword == nil {
+-            let dimmed = AyuGramSettings.shared.extra.dimDeletedMessages && item.message.ayuHistory?.deletedAt != nil
+-            if dimmed {
+-                self.alpha = 0.5
+-            } else if self.ayuDimmed {
+-                self.alpha = 1.0
++            let opacity = item.message.ayuHistory?.deletedAt == nil ? 1.0 : AyuGramSettings.shared.extra.deletedAlpha
++            if opacity < 1.0 || self.ayuDimmed {
++                self.alpha = CGFloat(opacity)
+             }
+-            self.ayuDimmed = dimmed
++            self.ayuDimmed = opacity < 1.0
+         }
+     }
+     
+diff --git a/submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift b/submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift
+index 4cf1b43b8f64815b2a3862ee1ffcc8efb696a2c8..4fb0e968df3e5f557e98bfa6e89511906d066975 100644
+--- a/submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift
++++ b/submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift
+@@ -340,7 +340,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
+                 }
+                 
+                 var rawText: String
+-                let attributedText: NSAttributedString
++                var attributedText: NSAttributedString
+                 var messageEntities: [MessageTextEntity]?
+                 
+                 var mediaDuration: Double? = nil
+@@ -595,6 +595,23 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
+                     attributedText = NSAttributedString(string: " ", font: textFont, textColor: messageTheme.primaryTextColor)
+                 }
+                 
++                if let style = message.ayuDeletedTextStyle, attributedText.length > 0 {
++                    let result = NSMutableAttributedString(attributedString: attributedText)
++                    let full = NSRange(location: 0, length: result.length)
++                    if let rgb = style.color {
++                        // Only recolor the ordinary body. Preserve link, spoiler and code styling.
++                        attributedText.enumerateAttribute(.foregroundColor, in: full) { value, range, _ in
++                            if let color = value as? UIColor, color.isEqual(messageTheme.primaryTextColor) {
++                                result.addAttribute(.foregroundColor, value: UIColor(rgb: rgb), range: range)
++                            }
++                        }
++                    }
++                    if style.strike {
++                        result.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: full)
++                    }
++                    attributedText = result
++                }
++
+                 // The custom-emoji attribute is not re-applied here: `stringWithAppliedEntities`
+                 // already attached it, using ranges adjusted for the substitutions it performs
+                 // (`.FormattedDate` renders to text of a different length). An entity's own offsets
 diff --git a/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenPerformButtonAction.swift b/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenPerformButtonAction.swift
 index 968945d06c2d3ddc2bdd5ac24ed3ada27dce938c..fe3cc200b51e70a87d45fb2b895d4c446e72ccaf 100644
 --- a/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenPerformButtonAction.swift
@@ -10911,10 +11866,10 @@ index 7a443318adb05bafaf74054b1b41f11edfb5a636..fe01a73eee52466adc33931d187219c9
          }
          let locale = self.presentationData()?.strings.baseLanguageCode ?? "en"
 diff --git a/submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift b/submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift
-index 603daf89ac1b21a4b6cd33cb2cd9b1778f5f7b93..faa3ecb08ba42d5e15079a9d319e631aadedf4b1 100644
+index 603daf89ac1b21a4b6cd33cb2cd9b1778f5f7b93..b519732735e8ad9f3f03c3ca0f4552c3b41909aa 100644
 --- a/submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift
 +++ b/submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift
-@@ -1089,26 +1089,6 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
+@@ -1089,28 +1089,8 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                  }
              }
          }
@@ -10939,8 +11894,11 @@ index 603daf89ac1b21a4b6cd33cb2cd9b1778f5f7b93..faa3ecb08ba42d5e15079a9d319e631a
 -            }
 -        }
          if messages.count == 1, message.ayuHistory != nil {
-             actions.append(.action(ContextMenuActionItem(text: i18n("Ayu.History", chatPresentationInterfaceState.strings.baseLanguageCode), icon: { theme in
+-            actions.append(.action(ContextMenuActionItem(text: i18n("Ayu.History", chatPresentationInterfaceState.strings.baseLanguageCode), icon: { theme in
++            actions.append(.action(ContextMenuActionItem(text: i18n(message.ayuHistory?.editedAt != nil ? "Ayu.EditVersions" : "Ayu.History", chatPresentationInterfaceState.strings.baseLanguageCode), icon: { theme in
                  generateTintedImage(image: UIImage(systemName: "clock.arrow.circlepath"), color: theme.actionSheet.primaryTextColor)
+             }, action: { _, complete in
+                 complete(.default)
 diff --git a/submodules/TelegramUI/Sources/SharedAccountContext.swift b/submodules/TelegramUI/Sources/SharedAccountContext.swift
 index 0c29d6bf85fdc0b79b1ff4dc3d44fd77baab6c67..af9433b68723936317a0665bdc392d4a63e9264f 100644
 --- a/submodules/TelegramUI/Sources/SharedAccountContext.swift

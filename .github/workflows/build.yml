@@ -24,7 +24,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RUNNER_ENVIRONMENT" == github-hosted ]] || exit 1
-          echo 'e817be34c194dca3765ee7a4e5d2ac5361b2673c8318f7245da806987358cb19  client.patch' | shasum -a 256 -c -
+          echo 'bf7bd5272e46f7e9d09ed0f120a3ee5ecca1ae451930eb03346beda2969148bf  client.patch' | shasum -a 256 -c -
           git init -q client
           cd client
           git remote add origin https://github.com/mapix3/AyuGram-iOS.git
