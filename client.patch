@@ -10621,7 +10621,7 @@ index 331586aa410273d244afe03ed00052a964e860f3..7fe56292dc8dab05c3d021230c48b1c1
  
  public let i18n = SGLocalizationManager.shared.localizedString
 diff --git a/Swiftgram/SGStrings/Strings/en.lproj/SGLocalizable.strings b/Swiftgram/SGStrings/Strings/en.lproj/SGLocalizable.strings
-index 8fce36477aa766891ce2b1e493e2fbc4fa67923e..da00c5b853f00b2f5761d5c56b5cf377e089488c 100644
+index 8fce36477aa766891ce2b1e493e2fbc4fa67923e..6de3e2892127b659cc0c3eb16b17577a98249775 100644
 --- a/Swiftgram/SGStrings/Strings/en.lproj/SGLocalizable.strings
 +++ b/Swiftgram/SGStrings/Strings/en.lproj/SGLocalizable.strings
 @@ -73,7 +73,7 @@
@@ -10642,7 +10642,7 @@ index 8fce36477aa766891ce2b1e493e2fbc4fa67923e..da00c5b853f00b2f5761d5c56b5cf377
  "Ayu.AIFooter" = "The search engine is used for the web search row in chat search. The assistant talks to the selected provider directly from your device. AyuGram and Pollinations work without a key; Groq, Gemini and OpenRouter give free keys on their sites.";
  "Ayu.AIPlaceholder" = "Ask anything";
  "Ayu.AIClear" = "Clear";
-@@ -1008,3 +1010,20 @@
+@@ -1008,3 +1010,21 @@
  "Ayu.AIServerHelpInfo" = "With your own key: questions about recent events, drawing after your key fails and voice transcription (except Groq) go through the AyuGram server. Turn off to use only your key.";
  "Ayu.AIServerHelpOffImage" = "Your key could not draw the picture and AyuGram server help is off.";
  "Ayu.AIServerHelpOffVoice" = "Voice transcription with your own key works only with Groq. Turn on AyuGram server help or pick Groq.";
@@ -10663,8 +10663,9 @@ index 8fce36477aa766891ce2b1e493e2fbc4fa67923e..da00c5b853f00b2f5761d5c56b5cf377
 +"Ayu.EditVersions" = "Edit history";
 +"Ayu.EditSetup" = "Add chats to record each edit. For other chats, the original and latest text are shown when available.";
 +"Ayu.NoEdits" = "No edits recorded in the selected chats yet.";
++"Ayu.StorySaveFailed" = "Could not save this story to Photos. Please try again.";
 diff --git a/Swiftgram/SGStrings/Strings/ru.lproj/SGLocalizable.strings b/Swiftgram/SGStrings/Strings/ru.lproj/SGLocalizable.strings
-index 9443b935bd59e5b07e9c9a104297df4ec05e415e..33f2b14595de8ed99edf1619d0be8f962dd25ba4 100644
+index 9443b935bd59e5b07e9c9a104297df4ec05e415e..37099c2d4174a6e55b74e93c475a9c316e917718 100644
 --- a/Swiftgram/SGStrings/Strings/ru.lproj/SGLocalizable.strings
 +++ b/Swiftgram/SGStrings/Strings/ru.lproj/SGLocalizable.strings
 @@ -73,7 +73,7 @@
@@ -10685,7 +10686,7 @@ index 9443b935bd59e5b07e9c9a104297df4ec05e415e..33f2b14595de8ed99edf1619d0be8f96
  "Ayu.AIFooter" = "Поисковик используется для строки веб-поиска в поиске по чатам. Ассистент обращается к выбранному провайдеру напрямую с устройства. AyuGram и Pollinations работают без ключа; Groq, Gemini и OpenRouter дают бесплатные ключи на своих сайтах.";
  "Ayu.AIPlaceholder" = "Спросите что угодно";
  "Ayu.AIClear" = "Очистить";
-@@ -1003,3 +1005,20 @@
+@@ -1003,3 +1005,21 @@
  "Ayu.AIServerHelpInfo" = "Если стоит свой ключ: вопросы про свежие события, рисование после ошибки твоего ключа и расшифровка голоса (кроме Groq) идут через сервер AyuGram. Выключи, чтобы всё шло только через твой ключ.";
  "Ayu.AIServerHelpOffImage" = "Твой ключ не смог нарисовать картинку, а помощь сервера AyuGram выключена.";
  "Ayu.AIServerHelpOffVoice" = "Расшифровка голоса со своим ключом работает только с Groq. Включи помощь сервера AyuGram или выбери Groq.";
@@ -10706,6 +10707,7 @@ index 9443b935bd59e5b07e9c9a104297df4ec05e415e..33f2b14595de8ed99edf1619d0be8f96
 +"Ayu.EditVersions" = "История изменений";
 +"Ayu.EditSetup" = "Добавьте чаты, чтобы записывать каждую правку. Для остальных чатов доступны исходный и последний текст, если они сохранены.";
 +"Ayu.NoEdits" = "В выбранных чатах пока нет сохранённых правок.";
++"Ayu.StorySaveFailed" = "Не удалось сохранить историю в «Фото». Попробуйте ещё раз.";
 diff --git a/Telegram/BUILD b/Telegram/BUILD
 index 89a71d38335f6b3f26805ecea358f6bdf534393a..a5633ca38da24ea52e132d61530d4096e088888b 100644
 --- a/Telegram/BUILD
@@ -11581,6 +11583,320 @@ index 4096d34e65e6cd2846e87657abf53cc8ffea9724..82c591816d4df9781fdb3b0d017548ee
                          }
                      }
                  }
+diff --git a/submodules/TelegramUI/Components/Stories/StoryContainerScreen/Sources/StoryItemSetContainerComponent.swift b/submodules/TelegramUI/Components/Stories/StoryContainerScreen/Sources/StoryItemSetContainerComponent.swift
+index 1cc59b2c99ae44a39b4ca52da82ee50c232fa4e7..9a3767a1aaeae1127ce15abc4e4c92ff8e90ff2e 100644
+--- a/submodules/TelegramUI/Components/Stories/StoryContainerScreen/Sources/StoryItemSetContainerComponent.swift
++++ b/submodules/TelegramUI/Components/Stories/StoryContainerScreen/Sources/StoryItemSetContainerComponent.swift
+@@ -28,6 +28,8 @@ import TextFieldComponent
+ import TextFormat
+ import LocalMediaResources
+ import SaveToCameraRoll
++import Photos
++import SGStrings
+ import BundleIconComponent
+ import PeerListItemComponent
+ import PremiumUI
+@@ -47,6 +49,56 @@ import SaveProgressScreen
+ import DirectMediaImageCache
+ import PromptUI
+ 
++private enum AyuStoryPhotoWriter {
++    static func authorize(_ completion: @escaping (Bool) -> Void) {
++        if #available(iOS 14.0, *) {
++            PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
++                DispatchQueue.main.async { completion(status == .authorized || status == .limited) }
++            }
++        } else {
++            PHPhotoLibrary.requestAuthorization { status in
++                DispatchQueue.main.async { completion(status == .authorized) }
++            }
++        }
++    }
++
++    static func write(path: String, isImage: Bool, completion: @escaping (Bool) -> Void) {
++        let file = URL(fileURLWithPath: path)
++        guard FileManager.default.isReadableFile(atPath: path) else {
++            completion(false)
++            return
++        }
++        // Cache paths may have no extension. Give PhotoKit a typed, independent input.
++        DispatchQueue.global(qos: .userInitiated).async {
++            let movie = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
++            let photo: Data?
++            do {
++                if isImage {
++                    photo = try Data(contentsOf: file)
++                } else {
++                    photo = nil
++                    try FileManager.default.copyItem(at: file, to: movie)
++                }
++            } catch {
++                if !isImage { try? FileManager.default.removeItem(at: movie) }
++                DispatchQueue.main.async { completion(false) }
++                return
++            }
++            PHPhotoLibrary.shared().performChanges({
++                let request = PHAssetCreationRequest.forAsset()
++                if let photo {
++                    request.addResource(with: .photo, data: photo, options: nil)
++                } else {
++                    request.addResource(with: .video, fileURL: movie, options: nil)
++                }
++            }, completionHandler: { success, error in
++                if !isImage { try? FileManager.default.removeItem(at: movie) }
++                DispatchQueue.main.async { completion(success && error == nil) }
++            })
++        }
++    }
++}
++
+ public final class StoryAvailableReactions: Equatable {
+     let reactionItems: [ReactionItem]
+     
+@@ -5947,48 +5999,6 @@ public final class StoryItemSetContainerComponent: Component {
+             self.component?.controller()?.push(controller)
+         }
+         
+-        private func presentSaveUpgradeScreen() {
+-            guard let component = self.component else {
+-                return
+-            }
+-            
+-            self.dismissAllTooltips()
+-            
+-            let presentationData = component.context.sharedContext.currentPresentationData.with({ $0 }).withUpdated(theme: component.theme)
+-            let animationBackgroundColor = presentationData.theme.rootController.tabBar.backgroundColor
+-            component.presentController(UndoOverlayController(
+-                presentationData: presentationData,
+-                content: .universal(
+-                    animation: "anim_infotip",
+-                    scale: 1.0,
+-                    colors: [
+-                        "info1.info1.stroke": animationBackgroundColor,
+-                        "info2.info2.Fill": animationBackgroundColor
+-                    ],
+-                    title: nil,
+-                    text: component.strings.Story_ToastPremiumSaveToGallery,
+-                    customUndoText: nil,
+-                    timeout: nil
+-                ),
+-                elevatedLayout: false,
+-                animateInAsReplacement: false,
+-                appearance: UndoOverlayController.Appearance(isBlurred: true),
+-                action: { [weak self] action in
+-                    guard let self else {
+-                        return false
+-                    }
+-                    switch action {
+-                    case .info:
+-                        self.presentStoriesUpgradeScreen(source: .storiesDownload)
+-                        return true
+-                    default:
+-                        break
+-                    }
+-                    return false
+-                }
+-            ), nil)
+-        }
+-        
+         private func presentQualityUpgradeScreen() {
+             self.sendMessageContext.presentQualityUpgrade(view: self, action: { [weak self] in
+                 guard let self else {
+@@ -6125,38 +6135,100 @@ public final class StoryItemSetContainerComponent: Component {
+             component.controller()?.push(controller)
+         }
+         
++        private func saveStoryAction(_ component: StoryItemSetContainerComponent) -> ContextMenuItem? {
++            let item = component.slice.item.storyItem
++            if case .liveStream = item.media { return nil }
++            if case .unsupported = item.media { return nil }
++
++            let peerId = component.slice.effectivePeer.id
++            let storyId = item.id
++            return .action(ContextMenuActionItem(text: component.strings.Story_Context_SaveToGallery, icon: { theme in
++                generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Save"), color: theme.contextMenu.primaryColor)
++            }, action: { [weak self] _, dismiss in
++                dismiss(.default)
++                // Never save the next story if playback advanced while the menu was open.
++                guard let self, let current = self.component, current.slice.effectivePeer.id == peerId,
++                      current.slice.item.storyItem.id == storyId else { return }
++                self.requestSave()
++            }))
++        }
++
++        private weak var activeStorySave: SaveProgressScreen?
++
+         private func requestSave() {
+-            guard let component = self.component, let peerReference = PeerReference(component.slice.effectivePeer) else {
+-                return
++            guard self.activeStorySave == nil, let component = self.component,
++                  let controller = component.controller(), let peer = PeerReference(component.slice.effectivePeer) else { return }
++
++            let context = component.context
++            let item = component.slice.item.storyItem
++            let media = item.media._asMedia()
++            let strings = component.strings
++            let screen = SaveProgressScreen(context: context, content: .progress(strings.Story_TooltipSaving, 0.0))
++            self.activeStorySave = screen
++            controller.present(screen, in: .current)
++
++            let fetch = MetaDisposable()
++            screen.cancelled = { [weak self] in
++                fetch.dispose()
++                self?.activeStorySave = nil
+             }
+-            
+-            let saveScreen = SaveProgressScreen(context: component.context, content: .progress(component.strings.Story_TooltipSaving, 0.0))
+-            component.controller()?.present(saveScreen, in: .current)
+-            
+-            let stringSaving = component.strings.Story_TooltipSaving
+-            let stringSaved = component.strings.Story_TooltipSaved
+-            
+-            let disposable = (saveToCameraRoll(context: component.context, userLocation: .peer(peerReference.id), customUserContentType: .story, mediaReference: .story(peer: peerReference, id: component.slice.item.storyItem.id, media: component.slice.item.storyItem.media._asMedia()))
+-            |> deliverOnMainQueue).start(next: { [weak saveScreen] progress in
+-                guard let saveScreen else {
+-                    return
+-                }
+-                saveScreen.content = .progress(stringSaving, progress)
+-            }, completed: { [weak saveScreen] in
+-                guard let saveScreen else {
++
++            let fail: (String) -> Void = { [weak self, weak screen] message in
++                guard let self, let screen, self.activeStorySave === screen else { return }
++                self.activeStorySave = nil
++                screen.dismiss()
++                let data = context.sharedContext.currentPresentationData.with { $0 }
++                self.component?.presentController(UndoOverlayController(
++                    presentationData: data,
++                    content: .info(title: nil, text: message, timeout: nil, customUndoText: nil),
++                    elevatedLayout: false, animateInAsReplacement: false,
++                    appearance: UndoOverlayController.Appearance(isBlurred: true),
++                    action: { _ in false }
++                ), nil)
++            }
++
++            AyuStoryPhotoWriter.authorize { [weak self, weak screen] allowed in
++                guard let self, let screen, self.activeStorySave === screen else { return }
++                guard allowed else {
++                    fail(strings.AccessDenied_SaveMedia)
+                     return
+                 }
+-                saveScreen.content = .completion(stringSaved)
+-                Queue.mainQueue().after(3.0, { [weak saveScreen] in
+-                    saveScreen?.dismiss()
+-                })
+-            })
+-            
+-            saveScreen.cancelled = {
+-                disposable.dispose()
++
++                let errorText = i18n("Ayu.StorySaveFailed", strings.baseLanguageCode)
++                var submitted = false
++                let source = fetchMediaData(context: context, userLocation: .peer(peer.id), customUserContentType: .story,
++                    mediaReference: .story(peer: peer, id: item.id, media: media))
++                Queue.mainQueue().after(120.0) { [weak self, weak screen, weak fetch] in
++                    guard let self, let screen, self.activeStorySave === screen, !submitted else { return }
++                    fetch?.dispose()
++                    fail(errorText)
++                }
++                fetch.set((source |> deliverOnMainQueue).start(next: { [weak self, weak screen] state, isImage in
++                    guard let self, let screen, self.activeStorySave === screen, !submitted else { return }
++                    switch state {
++                    case let .progress(value):
++                        screen.content = .progress(strings.Story_TooltipSaving, value)
++                    case let .data(data):
++                        guard data.isComplete else { return }
++                        submitted = true
++                        fetch.dispose()
++                        screen.view.isUserInteractionEnabled = false
++                        AyuStoryPhotoWriter.write(path: data.path, isImage: isImage) { [weak self, weak screen] saved in
++                            guard let self, let screen, self.activeStorySave === screen else { return }
++                            if saved {
++                                self.activeStorySave = nil
++                                screen.content = .completion(strings.Story_TooltipSaved)
++                            } else {
++                                fail(errorText)
++                            }
++                        }
++                    }
++                }, completed: {
++                    if !submitted { fail(errorText) }
++                }))
+             }
+         }
+-        
++
+         private func performMoreAction(sourceView: UIView, gesture: ContextGesture?) {
+             if self.isAnimatingOut {
+                 return
+@@ -6826,17 +6898,9 @@ public final class StoryItemSetContainerComponent: Component {
+                         }
+                     })))
+                     
+-                    let saveText: String = component.strings.Story_Context_SaveToGallery
+-                    items.append(.action(ContextMenuActionItem(text: saveText, icon: { theme in
+-                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Save"), color: theme.contextMenu.primaryColor)
+-                    }, action: { [weak self] _, a in
+-                        a(.default)
+-                        
+-                        guard let self else {
+-                            return
+-                        }
+-                        self.requestSave()
+-                    })))
++                    if let action = self.saveStoryAction(component) {
++                        items.append(action)
++                    }
+                     
+                     if case let .user(accountUser) = component.slice.effectivePeer, !isLiveStream {
+                         items.append(.action(ContextMenuActionItem(text: component.strings.Story_ContextStealthMode, icon: { theme in
+@@ -7098,18 +7162,8 @@ public final class StoryItemSetContainerComponent: Component {
+                         }
+                         self.beginPictureInPicture()
+                     })))
+-                } else {
+-                    let saveText: String = component.strings.Story_Context_SaveToGallery
+-                    items.append(.action(ContextMenuActionItem(text: saveText, icon: { theme in
+-                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Save"), color: theme.contextMenu.primaryColor)
+-                    }, action: { [weak self] _, a in
+-                        a(.default)
+-                        
+-                        guard let self else {
+-                            return
+-                        }
+-                        self.requestSave()
+-                    })))
++                } else if let action = self.saveStoryAction(component) {
++                    items.append(action)
+                 }
+                 
+                 if component.slice.item.storyItem.isPublic && (component.slice.effectivePeer.addressName != nil || !component.slice.effectivePeer.usernames.isEmpty) && (component.slice.item.storyItem.expirationTimestamp > Int32(Date().timeIntervalSince1970) || component.slice.item.storyItem.isPinned) {
+@@ -7581,23 +7635,8 @@ public final class StoryItemSetContainerComponent: Component {
+                             }
+                             self.beginPictureInPicture()
+                         })))
+-                    } else if !component.slice.item.storyItem.isForwardingDisabled {
+-                        let saveText: String = component.strings.Story_Context_SaveToGallery
+-                        items.append(.action(ContextMenuActionItem(text: saveText, icon: { theme in
+-                            return generateTintedImage(image: UIImage(bundleImageName: accountUser.isPremium ? "Chat/Context Menu/Download" : "Chat/Context Menu/DownloadLocked"), color: theme.contextMenu.primaryColor)
+-                        }, action: { [weak self] _, a in
+-                            a(.default)
+-                            
+-                            guard let self else {
+-                                return
+-                            }
+-                            
+-                            if accountUser.isPremium {
+-                                self.requestSave()
+-                            } else {
+-                                self.presentSaveUpgradeScreen()
+-                            }
+-                        })))
++                    } else if let action = self.saveStoryAction(component) {
++                        items.append(action)
+                     }
+                     
+                     if case .user = component.slice.effectivePeer, !isLiveStream {
 diff --git a/submodules/TelegramUI/Sources/AppDelegate.swift b/submodules/TelegramUI/Sources/AppDelegate.swift
 index dcc8d839c91280ad01580368a51f63b535a055f3..8bc9f65887b229c59634a2b41b84286be52d84a4 100644
 --- a/submodules/TelegramUI/Sources/AppDelegate.swift
