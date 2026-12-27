@@ -7664,10 +7664,25 @@ index e64590041ed07feabbe7406a05c747b86a5abfd4..00000000000000000000000000000000
 -    })
 -}
 diff --git a/Swiftgram/SGSettingsUI/Sources/AyuGramSettingsScreen.swift b/Swiftgram/SGSettingsUI/Sources/AyuGramSettingsScreen.swift
-index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa3a279ce8 100644
+index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..4672e1054014189bdcde74f18c2b53db32469248 100644
 --- a/Swiftgram/SGSettingsUI/Sources/AyuGramSettingsScreen.swift
 +++ b/Swiftgram/SGSettingsUI/Sources/AyuGramSettingsScreen.swift
-@@ -67,13 +67,14 @@ private enum AyuScreenToggle: Equatable {
+@@ -13,6 +13,9 @@ import SGItemListUI
+ import SGSimpleSettings
+ import SGStrings
+ 
++// Injected by TelegramUI so SGSettingsUI doesn't depend on SettingsUI.
++public var ayuGramGhostAppearanceController: ((AccountContext) -> ViewController)?
++
+ private enum AyuScreenSection: Int32 {
+     case hero, ghost, hide, behavior, content, chats, history, transfer, video, client, update, security, support, assistant, donate, pages
+ }
+@@ -63,17 +66,18 @@ private enum AyuScreenPage: Equatable {
+ 
+ private enum AyuScreenToggle: Equatable {
+     case ghost, read, online, typing, recording, uploading, stories
+-    case offlineAfterSending, readOnSend, quickToggle
++    case offlineAfterSending, readOnSend, quickToggle, separateGhostAppearance
      case ignoreProtection, screenshots
      case history, premium
      case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
@@ -7681,11 +7696,23 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
 -    case history, appearance, update, checkUpdates, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
 +    case history, appearance, update, channel, developer, importChat, silentSending, sessionLog, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, larpStars, larpTon, video, deepLinks, hiddenChats
      case page(AyuScreenPage)
-+    case deletedStyle, versions
++    case deletedStyle, versions, ghostAppearance
  }
  
  private enum AyuScreenTint: Equatable {
-@@ -263,11 +264,12 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
+@@ -215,6 +219,11 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
+ 
+     entries.append(.header(id: 100, section: .ghost, text: s("Ayu.Ghost")))
+     entries.append(.toggle(id: 110, section: .ghost, key: .ghost, symbol: "eye.slash.fill", tint: .purple, title: s("Ayu.Ghost"), subtitle: s("Ayu.GhostSubtitle"), value: ghost, enabled: true))
++    let appearanceInfo = extra.separateGhostAppearance && !ghost ? "Ayu.GhostAppearanceHint" : "Ayu.GhostAppearanceInfo"
++    entries.append(.toggle(id: 112, section: .ghost, key: .separateGhostAppearance, symbol: "paintpalette.fill", tint: .indigo, title: s("Ayu.GhostAppearance"), subtitle: s(appearanceInfo), value: extra.separateGhostAppearance, enabled: true))
++    if extra.separateGhostAppearance && ghost && ayuGramGhostAppearanceController != nil {
++        entries.append(.link(id: 114, section: .ghost, link: .ghostAppearance, symbol: "paintbrush.fill", tint: .pink, title: s("Ayu.GhostAppearanceEdit"), label: ""))
++    }
+     entries.append(.footer(id: 120, section: .ghost, text: s("Ayu.GhostFooter")))
+ 
+     entries.append(.header(id: 200, section: .hide, text: s("Ayu.HideSection")))
+@@ -263,11 +272,12 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
      entries.append(.link(id: 450, section: .assistant, link: .aiPersona, symbol: "person.fill", tint: .purple, title: s("Ayu.AIPersona"), label: AyuGramAssistantPreferences.persona.isEmpty ? "" : "✓"))
      entries.append(.toggle(id: 451, section: .assistant, key: .styleLearning, symbol: "text.bubble.fill", tint: .orange, title: s("Ayu.AIStyleLearn"), subtitle: s("Ayu.AIStyleLearnInfo"), value: AyuGramStyleLearning.enabled, enabled: true))
      entries.append(.link(id: 452, section: .assistant, link: .aiStyle, symbol: "signature", tint: .pink, title: s("Ayu.AIStyle"), label: AyuGramStyleLearning.notes.isEmpty ? "\(AyuGramStyleLearning.samples.count)" : "✓"))
@@ -7700,7 +7727,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
      entries.append(.link(id: 520, section: .history, link: .history, symbol: "trash.fill", tint: .red, title: s("Ayu.ViewDeleted"), label: ""))
  
      entries.append(.header(id: 550, section: .transfer, text: s("Ayu.ChatTransferSection")))
-@@ -279,12 +281,9 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
+@@ -279,12 +289,9 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
      entries.append(.footer(id: 590, section: .video, text: s("Ayu.Video.SectionFooter")))
  
      entries.append(.header(id: 600, section: .client, text: s("Ayu.ClientSection")))
@@ -7713,7 +7740,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
      if hasAppearance {
          entries.append(.link(id: 620, section: .client, link: .appearance, symbol: "paintbrush.fill", tint: .pink, title: data.strings.Appearance_Title, label: ""))
          entries.append(.toggle(id: 630, section: .client, key: .disableLiquidGlass, symbol: "drop.fill", tint: .teal, title: s("Ayu.DisableLiquidGlass"), subtitle: s("Ayu.DisableLiquidGlassInfo") + (extra.disableLiquidGlass != AyuLegacyUI.isEnabled ? "\n" + s("Ayu.RestartPending") : ""), value: extra.disableLiquidGlass, enabled: true))
-@@ -294,23 +293,16 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
+@@ -294,23 +301,16 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
      }
      entries.append(.footer(id: 650, section: .client, text: s("Ayu.LocalOnly")))
  
@@ -7737,7 +7764,15 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
  
      entries.append(.header(id: 800, section: .donate, text: s("Ayu.DonateSection")))
      entries.append(.link(id: 810, section: .donate, link: .donate, symbol: "heart.fill", tint: .pink, title: s("Ayu.Donate"), label: ""))
-@@ -344,17 +336,13 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
+@@ -322,6 +322,7 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
+     let settings = AyuGramSettings.shared
+     switch key {
+     case .ghost: settings.update { $0.ghostMode = value }
++    case .separateGhostAppearance: settings.updateExtra { $0.separateGhostAppearance = value }
+     case .read: settings.update { $0.antiRead = value }
+     case .online: settings.update { $0.antiOnline = value }
+     case .typing: settings.update { $0.antiTyping = value }
+@@ -344,17 +345,13 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
      case .confirmStickers: settings.updateExtra { $0.confirmStickers = value }
      case .confirmGifs: settings.updateExtra { $0.confirmGifs = value }
      case .confirmRead: settings.updateExtra { $0.confirmReadReceipt = value }
@@ -7755,7 +7790,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
      case .disableLiquidGlass:
          settings.updateExtra { $0.disableLiquidGlass = value }
          let data = context.sharedContext.currentPresentationData.with { $0 }
-@@ -421,7 +409,7 @@ func ayuGramHiddenChatsMenu(context: AccountContext, present: @escaping (ViewCon
+@@ -421,7 +418,7 @@ func ayuGramHiddenChatsMenu(context: AccountContext, present: @escaping (ViewCon
      present(textAlertController(context: context, title: i18n("Ayu.Hidden.Title", locale), text: i18n("Ayu.Hidden.Info", locale), actions: actions, actionLayout: .vertical))
  }
  
@@ -7764,7 +7799,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
      switch link {
      case .hiddenChats:
          ayuGramHiddenChatsMenu(context: context, present: present)
-@@ -429,16 +417,18 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
+@@ -429,16 +426,22 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
          push(ayuGramDeepLinksController(context: context))
      case let .page(page):
          push(ayuGramSettingsScreen(context: context, page: page))
@@ -7776,6 +7811,10 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
 +        showStyle?(UINavigationController(rootViewController: sheet))
      case .history:
          push(ayuGramDeletedChatsController(context: context, keptMessages: true))
++    case .ghostAppearance:
++        if AyuGramSettings.shared.usesGhostAppearance, let controller = ayuGramGhostAppearanceController?(context) {
++            push(controller)
++        }
      case .appearance:
          if let controller = ayuGramAppearanceEntryController(context: context) {
              push(controller)
@@ -7787,7 +7826,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
      case .larpStars:
          let data = context.sharedContext.currentPresentationData.with { $0 }
          present(promptController(context: context, text: i18n("Ayu.LarpStarsInfo", data.strings.baseLanguageCode), value: AyuGramLarpBalance.stars.map { "\($0)" } ?? "", placeholder: "1000000", characterLimit: 15, apply: { value in
-@@ -459,15 +449,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
+@@ -459,15 +462,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
          if let info = AyuGramUpdates.shared.availableUpdate {
              present(ayuGramUpdateAlert(context: context, info: info))
          }
@@ -7803,7 +7842,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
      case .channel:
          ayuGramOpenLink(context: context, url: AyuGramUpdates.channelURL)
      case .donate:
-@@ -490,10 +471,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
+@@ -490,10 +484,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
              activity.popoverPresentationController?.sourceRect = CGRect(origin: CGPoint(x: view.bounds.midX, y: view.bounds.midY), size: CGSize(width: 1.0, height: 1.0))
          }
          window.presentNative(activity)
@@ -7814,7 +7853,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
      case .importChat:
          ayuGramImportChat(context: context)
      case .searchEngine:
-@@ -554,8 +531,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
+@@ -554,8 +544,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
                  AyuGramAssistantPreferences.persona = value
              }
          }))
@@ -7823,7 +7862,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
      case .video:
          push(ayuGramVideoSettingsController(context: context))
      case .aiModel:
-@@ -594,6 +569,7 @@ public func ayuGramSettingsScreen(context: AccountContext) -> ViewController {
+@@ -594,6 +582,7 @@ public func ayuGramSettingsScreen(context: AccountContext) -> ViewController {
  }
  
  private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage) -> ViewController {
@@ -7831,7 +7870,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
      var pushController: ((ViewController) -> Void)?
      var presentController: ((ViewController) -> Void)?
      let changes = Signal<Int, NoError> { subscriber in
-@@ -604,19 +580,15 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
+@@ -604,19 +593,15 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
          let updateObserver = NotificationCenter.default.addObserver(forName: AyuGramUpdates.didChange, object: nil, queue: .main) { _ in
              subscriber.putNext(0)
          }
@@ -7852,7 +7891,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
      })
      let hasAppearance = ayuGramHasAppearanceEntry
      let signal = combineLatest(context.sharedContext.presentationData, changes)
-@@ -629,6 +601,9 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
+@@ -629,6 +614,9 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
          return (state, (listState, arguments))
      }
      let controller = ItemListController(context: context, state: signal)
@@ -7862,7 +7901,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
      pushController = { [weak controller] next in
          (controller?.navigationController as? NavigationController)?.pushViewController(next)
      }
-@@ -645,8 +620,6 @@ private enum AyuDeepTarget {
+@@ -645,8 +633,6 @@ private enum AyuDeepTarget {
      case link(AyuScreenLink)
      case deletedChats
      case swiftgram
@@ -7871,7 +7910,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
      case links
  }
  
-@@ -656,10 +629,6 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
+@@ -656,10 +642,6 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
      ("deletedchats", .deletedChats, "Ayu.DeepLink.DeletedChats", false),
      ("appearancesettings", .link(.appearance), "Ayu.DeepLink.Appearance", true),
      ("effects", .effects, "Ayu.DeepLink.Effects", true),
@@ -7882,7 +7921,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
      ("assistant", .link(.assistant), "Ayu.Assistant", false),
      ("searchengine", .link(.searchEngine), "Ayu.SearchEngine", false),
      ("aiprovider", .link(.aiProvider), "Ayu.AIProvider", false),
-@@ -672,14 +641,11 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
+@@ -672,14 +654,11 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
      ("silentsending", .link(.silentSending), "Ayu.SilentSending", false),
      ("importchat", .link(.importChat), "Ayu.ImportChat", false),
      ("video", .link(.video), "Ayu.Video.Title", false),
@@ -7897,7 +7936,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
      ("donate", .link(.donate), "Ayu.Donate", false),
      ("swiftgram", .swiftgram, "Swiftgram", false),
      ("links", .links, "Ayu.DeepLink.Title", false)
-@@ -687,13 +653,13 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
+@@ -687,13 +666,13 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
  
  private let ayuDeepAliases: [String: String] = [
      "ayugram": "settings", "main": "settings", "appearance": "appearancesettings", "messagehistory": "history",
@@ -7915,7 +7954,15 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
  ]
  
  private let ayuDeepSettingsAliases: [String: String] = [
-@@ -727,11 +693,8 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
+@@ -702,6 +681,7 @@ private let ayuDeepSettingsAliases: [String: String] = [
+ 
+ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
+     ("ghost", .ghost, "Ayu.Ghost", false),
++    ("ghostappearance", .separateGhostAppearance, "Ayu.GhostAppearance", false),
+     ("hideread", .read, "Ayu.HideRead", false),
+     ("hideonline", .online, "Ayu.HideOnline", false),
+     ("hidetyping", .typing, "Ayu.HideTyping", false),
+@@ -727,11 +707,8 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
      ("copilot", .chatCopilot, "Ayu.CopilotToggle", false),
      ("stylelearning", .styleLearning, "Ayu.AIStyleLearn", false),
      ("localpremium", .premium, "Ayu.LocalPremium", false),
@@ -7927,7 +7974,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
      ("disableliquidglass", .disableLiquidGlass, "Ayu.DisableLiquidGlass", true)
  ]
  
-@@ -843,11 +806,6 @@ public func ayuGramHandleDeepLink(context: AccountContext, url: URL, navigationC
+@@ -843,11 +820,6 @@ public func ayuGramHandleDeepLink(context: AccountContext, url: URL, navigationC
          push(ayuGramDeletedChatsController(context: context))
      case .swiftgram:
          push(sgSettingsController(context: context))
@@ -7939,7 +7986,7 @@ index fe93583f81bfcd8f5218d3dea5e85c8d6bfba61a..cd98609373cfb094cf412f565d5011fa
      case .links:
          push(ayuGramDeepLinksController(context: context))
      }
-@@ -929,3 +887,158 @@ public func ayuGramDeepLinksController(context: AccountContext) -> ViewControlle
+@@ -929,3 +901,158 @@ public func ayuGramDeepLinksController(context: AccountContext) -> ViewControlle
      }
      return controller
  }
@@ -10401,10 +10448,18 @@ index fbfe779f732d798845cbf041b6dd94263c72a91c..82fdd4d8b7ef1de8d09b7b085f79e9bc
              return true
          }
 diff --git a/Swiftgram/SGSimpleSettings/Sources/AyuGramSettings.swift b/Swiftgram/SGSimpleSettings/Sources/AyuGramSettings.swift
-index 15172dd0f9b08fced4ddb820b25722ba7d588daf..01a26bd31e7b2dc52f08b67bd821fa89b9360c00 100644
+index 15172dd0f9b08fced4ddb820b25722ba7d588daf..d76ed289980079fa0b639c80adb89854a2f3d82a 100644
 --- a/Swiftgram/SGSimpleSettings/Sources/AyuGramSettings.swift
 +++ b/Swiftgram/SGSimpleSettings/Sources/AyuGramSettings.swift
-@@ -180,13 +180,31 @@ public struct AyuGramExtraSettings: Codable, Equatable {
+@@ -171,6 +171,7 @@ public struct AyuGramExtraSettings: Codable, Equatable {
+     public var readOnSend = true
+     /// Ghost Mode item in the Chats tab long-press menu.
+     public var ghostQuickToggle = true
++    public var separateGhostAppearance = false
+     public var silentSending: Int32 = 0
+     public var scheduleInGhost = false
+     public var disableAds = true
+@@ -180,13 +181,31 @@ public struct AyuGramExtraSettings: Codable, Equatable {
      public var disableLinkWarning = false
      public var disableGreetingSticker = false
      public var dimDeletedMessages = false
@@ -10439,7 +10494,15 @@ index 15172dd0f9b08fced4ddb820b25722ba7d588daf..01a26bd31e7b2dc52f08b67bd821fa89
      /// Keeps the app running in the background with silent audio and posts local notifications: 0 off, -1 always, else minutes after leaving the app.
  
      public var sendsSilently: Bool {
-@@ -212,11 +230,15 @@ public struct AyuGramExtraSettings: Codable, Equatable {
+@@ -203,6 +222,7 @@ public struct AyuGramExtraSettings: Codable, Equatable {
+         self.offlineAfterSending = try container.decodeIfPresent(Bool.self, forKey: .offlineAfterSending) ?? defaults.offlineAfterSending
+         self.readOnSend = try container.decodeIfPresent(Bool.self, forKey: .readOnSend) ?? defaults.readOnSend
+         self.ghostQuickToggle = try container.decodeIfPresent(Bool.self, forKey: .ghostQuickToggle) ?? defaults.ghostQuickToggle
++        self.separateGhostAppearance = try container.decodeIfPresent(Bool.self, forKey: .separateGhostAppearance) ?? defaults.separateGhostAppearance
+         self.silentSending = try container.decodeIfPresent(Int32.self, forKey: .silentSending) ?? defaults.silentSending
+         self.scheduleInGhost = try container.decodeIfPresent(Bool.self, forKey: .scheduleInGhost) ?? defaults.scheduleInGhost
+         self.disableAds = try container.decodeIfPresent(Bool.self, forKey: .disableAds) ?? defaults.disableAds
+@@ -212,11 +232,15 @@ public struct AyuGramExtraSettings: Codable, Equatable {
          self.disableLinkWarning = try container.decodeIfPresent(Bool.self, forKey: .disableLinkWarning) ?? defaults.disableLinkWarning
          self.disableGreetingSticker = try container.decodeIfPresent(Bool.self, forKey: .disableGreetingSticker) ?? defaults.disableGreetingSticker
          self.dimDeletedMessages = try container.decodeIfPresent(Bool.self, forKey: .dimDeletedMessages) ?? defaults.dimDeletedMessages
@@ -10456,6 +10519,17 @@ index 15172dd0f9b08fced4ddb820b25722ba7d588daf..01a26bd31e7b2dc52f08b67bd821fa89
          self.chatCopilot = try container.decodeIfPresent(Bool.self, forKey: .chatCopilot) ?? defaults.chatCopilot
      }
  }
+@@ -249,6 +273,10 @@ public extension AyuGramSettings {
+         NotificationCenter.default.post(name: Self.didChange, object: self)
+     }
+ 
++    var usesGhostAppearance: Bool {
++        return snapshot.ghostMode && extra.separateGhostAppearance
++    }
++
+     /// Ghost Mode switch used by quick toggles outside the settings screen.
+     func setGhostMode(_ enabled: Bool) {
+         update { $0.ghostMode = enabled }
 diff --git a/Swiftgram/SGSimpleSettings/Sources/AyuGramUpdates.swift b/Swiftgram/SGSimpleSettings/Sources/AyuGramUpdates.swift
 index cf5316a2ba19be3492aaeff23d7181e52ae37793..826cc2bb7489d90120011abceb7d21eeac346e25 100644
 --- a/Swiftgram/SGSimpleSettings/Sources/AyuGramUpdates.swift
@@ -10621,7 +10695,7 @@ index 331586aa410273d244afe03ed00052a964e860f3..7fe56292dc8dab05c3d021230c48b1c1
  
  public let i18n = SGLocalizationManager.shared.localizedString
 diff --git a/Swiftgram/SGStrings/Strings/en.lproj/SGLocalizable.strings b/Swiftgram/SGStrings/Strings/en.lproj/SGLocalizable.strings
-index 8fce36477aa766891ce2b1e493e2fbc4fa67923e..6de3e2892127b659cc0c3eb16b17577a98249775 100644
+index 8fce36477aa766891ce2b1e493e2fbc4fa67923e..51b4abcf066f39024df21bf7cc51bfa9ec1a45d8 100644
 --- a/Swiftgram/SGStrings/Strings/en.lproj/SGLocalizable.strings
 +++ b/Swiftgram/SGStrings/Strings/en.lproj/SGLocalizable.strings
 @@ -73,7 +73,7 @@
@@ -10633,7 +10707,21 @@ index 8fce36477aa766891ce2b1e493e2fbc4fa67923e..6de3e2892127b659cc0c3eb16b17577a
  "Ayu.HistoryShowMessage" = "Show in chat";
  "Ayu.HistoryOpenChat" = "Open chat";
  "Ayu.HistoryStopSaving" = "Stop saving this chat";
-@@ -498,6 +498,8 @@
+@@ -84,7 +84,12 @@
+ "Ayu.HeroGhostOff" = "Ghost Mode is off";
+ "Ayu.HeroHidden" = "Hidden: %@ of %@";
+ "Ayu.GhostSubtitle" = "Online, reading, typing, recording, uploading and stories";
+-"Ayu.GhostFooter" = "Ghost Mode enables every switch below and keeps their own values for later.";
++"Ayu.GhostFooter" = "Ghost Mode hides all activity listed below. Your previous settings return when you turn it off.";
++"Ayu.GhostAppearance" = "Separate appearance";
++"Ayu.GhostAppearanceInfo" = "Use a separate theme, chat background, font and message style in Ghost Mode.";
++"Ayu.GhostAppearanceHint" = "Turn on Ghost Mode to customize its appearance.";
++"Ayu.GhostAppearanceEdit" = "Customize appearance";
++"Ayu.GhostAppearanceTitle" = "Ghost Mode appearance";
+ "Ayu.HideSection" = "What to hide";
+ "Ayu.BehaviorSection" = "Behavior";
+ "Ayu.OfflineAfterSending" = "Offline after sending";
+@@ -498,6 +503,8 @@
  "Ayu.AIKey" = "API key";
  "Ayu.AIKeyNone" = "Not set";
  "Ayu.AIModel" = "Model";
@@ -10642,7 +10730,7 @@ index 8fce36477aa766891ce2b1e493e2fbc4fa67923e..6de3e2892127b659cc0c3eb16b17577a
  "Ayu.AIFooter" = "The search engine is used for the web search row in chat search. The assistant talks to the selected provider directly from your device. AyuGram and Pollinations work without a key; Groq, Gemini and OpenRouter give free keys on their sites.";
  "Ayu.AIPlaceholder" = "Ask anything";
  "Ayu.AIClear" = "Clear";
-@@ -1008,3 +1010,21 @@
+@@ -1008,3 +1015,21 @@
  "Ayu.AIServerHelpInfo" = "With your own key: questions about recent events, drawing after your key fails and voice transcription (except Groq) go through the AyuGram server. Turn off to use only your key.";
  "Ayu.AIServerHelpOffImage" = "Your key could not draw the picture and AyuGram server help is off.";
  "Ayu.AIServerHelpOffVoice" = "Voice transcription with your own key works only with Groq. Turn on AyuGram server help or pick Groq.";
@@ -10665,7 +10753,7 @@ index 8fce36477aa766891ce2b1e493e2fbc4fa67923e..6de3e2892127b659cc0c3eb16b17577a
 +"Ayu.NoEdits" = "No edits recorded in the selected chats yet.";
 +"Ayu.StorySaveFailed" = "Could not save this story to Photos. Please try again.";
 diff --git a/Swiftgram/SGStrings/Strings/ru.lproj/SGLocalizable.strings b/Swiftgram/SGStrings/Strings/ru.lproj/SGLocalizable.strings
-index 9443b935bd59e5b07e9c9a104297df4ec05e415e..37099c2d4174a6e55b74e93c475a9c316e917718 100644
+index 9443b935bd59e5b07e9c9a104297df4ec05e415e..47a9ddf4847e50bdf62d7d3aa4f0af590b0396bb 100644
 --- a/Swiftgram/SGStrings/Strings/ru.lproj/SGLocalizable.strings
 +++ b/Swiftgram/SGStrings/Strings/ru.lproj/SGLocalizable.strings
 @@ -73,7 +73,7 @@
@@ -10677,7 +10765,21 @@ index 9443b935bd59e5b07e9c9a104297df4ec05e415e..37099c2d4174a6e55b74e93c475a9c31
  "Ayu.HistoryShowMessage" = "Показать в чате";
  "Ayu.HistoryOpenChat" = "Открыть чат";
  "Ayu.HistoryStopSaving" = "Перестать сохранять этот чат";
-@@ -493,6 +493,8 @@
+@@ -84,7 +84,12 @@
+ "Ayu.HeroGhostOff" = "Режим призрака выключен";
+ "Ayu.HeroHidden" = "Скрыто: %@ из %@";
+ "Ayu.GhostSubtitle" = "Онлайн, прочтение, набор, запись, загрузка и истории";
+-"Ayu.GhostFooter" = "Режим призрака включает все переключатели ниже и сохраняет их собственные значения.";
++"Ayu.GhostFooter" = "Режим призрака скрывает все действия из раздела ниже. При выходе вернутся прежние настройки.";
++"Ayu.GhostAppearance" = "Отдельное оформление";
++"Ayu.GhostAppearanceInfo" = "Своя тема, фон чатов, шрифт и вид сообщений для режима призрака.";
++"Ayu.GhostAppearanceHint" = "Включите режим призрака, чтобы настроить его оформление.";
++"Ayu.GhostAppearanceEdit" = "Настроить оформление";
++"Ayu.GhostAppearanceTitle" = "Оформление призрака";
+ "Ayu.HideSection" = "Что скрывать";
+ "Ayu.BehaviorSection" = "Поведение";
+ "Ayu.OfflineAfterSending" = "Офлайн после отправки";
+@@ -493,6 +498,8 @@
  "Ayu.AIKey" = "API-ключ";
  "Ayu.AIKeyNone" = "Не задан";
  "Ayu.AIModel" = "Модель";
@@ -10686,7 +10788,7 @@ index 9443b935bd59e5b07e9c9a104297df4ec05e415e..37099c2d4174a6e55b74e93c475a9c31
  "Ayu.AIFooter" = "Поисковик используется для строки веб-поиска в поиске по чатам. Ассистент обращается к выбранному провайдеру напрямую с устройства. AyuGram и Pollinations работают без ключа; Groq, Gemini и OpenRouter дают бесплатные ключи на своих сайтах.";
  "Ayu.AIPlaceholder" = "Спросите что угодно";
  "Ayu.AIClear" = "Очистить";
-@@ -1003,3 +1005,21 @@
+@@ -1003,3 +1010,21 @@
  "Ayu.AIServerHelpInfo" = "Если стоит свой ключ: вопросы про свежие события, рисование после ошибки твоего ключа и расшифровка голоса (кроме Groq) идут через сервер AyuGram. Выключи, чтобы всё шло только через твой ключ.";
  "Ayu.AIServerHelpOffImage" = "Твой ключ не смог нарисовать картинку, а помощь сервера AyuGram выключена.";
  "Ayu.AIServerHelpOffVoice" = "Расшифровка голоса со своим ключом работает только с Groq. Включи помощь сервера AyuGram или выбери Groq.";
@@ -10947,6 +11049,36 @@ index e9bf5dc94173049a4af08b8d63b0974b2134b550..d36465b80e00e33e655a00324e13430e
 +        }
      }
  }
+diff --git a/ci/tests/AyuGramSettingsTests.swift b/ci/tests/AyuGramSettingsTests.swift
+index d4f23c0526cb3ff66b81784a41def60be55531ff..a65cb2c3c904e1113488988bcfea2d94e06a7ef2 100644
+--- a/ci/tests/AyuGramSettingsTests.swift
++++ b/ci/tests/AyuGramSettingsTests.swift
+@@ -96,6 +96,7 @@ struct AyuGramSettingsTests {
+         defaults.set(Data(#"{"allowScreenshots":false}"#.utf8), forKey: "swiftgram.ayuGram.extra.v1")
+         let partial = AyuGramSettings(defaults: defaults).extra
+         assert(!partial.allowScreenshots && partial.ignoreCopyProtection && partial.offlineAfterSending && partial.ghostQuickToggle, "Missing keys keep their defaults")
++        assert(!partial.separateGhostAppearance, "Upgrading must keep the original appearance")
+         let privacyBeforeExtra = store.snapshot
+         let clientBeforeExtra = store.client
+         store.updateExtra { $0.readOnSend = false; $0.allowScreenshots = false }
+@@ -105,8 +106,17 @@ struct AyuGramSettingsTests {
+         assert(defaults.object(forKey: AyuGramSettings.allowScreenshotsDefaultsKey) as? Bool == false, "Screenshot option is mirrored for Objective-C")
+         store.setGhostMode(true)
+         assert(store.snapshot.ghostMode && store.snapshot.suppressStoryViews && store.snapshot.suppressOnline)
++        assert(!store.usesGhostAppearance)
++        store.updateExtra { $0.separateGhostAppearance = true }
++        assert(store.usesGhostAppearance && AyuGramSettings(defaults: defaults).usesGhostAppearance)
+         store.setGhostMode(false)
+         assert(!store.snapshot.ghostMode && store.snapshot.antiRead, "Quick toggle keeps individual switches")
++        assert(!store.usesGhostAppearance && store.extra.separateGhostAppearance)
++        store.update { $0.ghostMode = true }
++        assert(store.usesGhostAppearance)
++        store.updateExtra { $0.separateGhostAppearance = false }
++        assert(!store.usesGhostAppearance && store.snapshot.ghostMode)
++        store.setGhostMode(false)
+         print("AyuGram extra options: defaults, partial decoding, persistence and quick toggle passed")
+         #endif
+         print("AyuGram client preferences: persistence, bounds and privacy preservation passed")
 diff --git a/ci/tests/test_origin.py b/ci/tests/test_origin.py
 deleted file mode 100644
 index fe730e799a3e86deb6f3672c637495bb989d2746..0000000000000000000000000000000000000000
@@ -11155,6 +11287,139 @@ index 4d592a0860f123ae5272d84301a90f00f7d31d35..05ca7f2ead18124dd871e1a14be55aa0
  
      entries.append(.sendLogs(presentationData.theme))
      if isMainApp {
+diff --git a/submodules/SettingsUI/Sources/Themes/ThemeSettingsController.swift b/submodules/SettingsUI/Sources/Themes/ThemeSettingsController.swift
+index c1d391d4ee501f6cae386bb800377eff490b0297..0acd988d494012c6c35947a40d4f192fc649c3ae 100644
+--- a/submodules/SettingsUI/Sources/Themes/ThemeSettingsController.swift
++++ b/submodules/SettingsUI/Sources/Themes/ThemeSettingsController.swift
+@@ -13,6 +13,7 @@ import PresentationDataUtils
+ import MediaResources
+ import WallpaperResources
+ import SGStrings
++import SGSimpleSettings
+ 
+ import AccountContext
+ import ContextUI
+@@ -429,7 +430,8 @@ private func themeSettingsControllerEntries(
+     animatedEmojiStickers: [String: [StickerPackItem]],
+     accountPeer: EnginePeer?,
+     nameColors: PeerNameColors,
+-    showsBubbleModeSwitch: Bool
++    showsBubbleModeSwitch: Bool,
++    ghostAppearanceOnly: Bool
+ ) -> [ThemeSettingsControllerEntry] {
+     var entries: [ThemeSettingsControllerEntry] = []
+     
+@@ -461,15 +463,17 @@ private func themeSettingsControllerEntries(
+         entries.append(.wallpaper(presentationData.theme, strings.Settings_ChatBackground))
+     }
+     
+-    let colors: PeerNameColors.Colors
+-    switch nameColor {
+-    case let .preset(nameColor):
+-        colors = nameColors.get(nameColor, dark: presentationData.theme.overallDarkAppearance)
+-    case let .collectible(collectibleColor):
+-        colors = collectibleColor.peerNameColors(dark: presentationData.theme.overallDarkAppearance)
++    if !ghostAppearanceOnly {
++        let colors: PeerNameColors.Colors
++        switch nameColor {
++        case let .preset(nameColor):
++            colors = nameColors.get(nameColor, dark: presentationData.theme.overallDarkAppearance)
++        case let .collectible(collectibleColor):
++            colors = collectibleColor.peerNameColors(dark: presentationData.theme.overallDarkAppearance)
++        }
++        let profileColors = profileColor.flatMap { nameColors.getProfile($0, dark: presentationData.theme.overallDarkAppearance, subject: .palette) }
++        entries.append(.nameColor(presentationData.theme, presentationData.strings.Settings_YourColor, accountPeer?.compactDisplayTitle ?? "", colors, profileColors))
+     }
+-    let profileColors = profileColor.flatMap { nameColors.getProfile($0, dark: presentationData.theme.overallDarkAppearance, subject: .palette) }
+-    entries.append(.nameColor(presentationData.theme, presentationData.strings.Settings_YourColor, accountPeer?.compactDisplayTitle ?? "", colors, profileColors))
+     
+     if showsBubbleModeSwitch {
+         entries.append(.bubbleMode(presentationData.theme, strings.Appearance_BubbleMode, bubbleMode))
+@@ -504,6 +508,10 @@ private func themeSettingsControllerEntries(
+     }
+     entries.append(.textSize(presentationData.theme, strings.Appearance_TextSizeSetting, textSizeValue))
+     entries.append(.bubbleSettings(presentationData.theme, strings.Appearance_BubbleCornersSetting, ""))
++    // App icons, account colors and the remaining preferences are global.
++    if ghostAppearanceOnly {
++        return entries
++    }
+     entries.append(.powerSaving)
+     entries.append(.stickersAndEmoji)
+     
+@@ -530,6 +538,10 @@ private final class ThemeSettingsControllerImpl: ItemListController, ThemeSettin
+ }
+ 
+ public func themeSettingsController(context: AccountContext, focusOnItemTag: ThemeSettingsEntryTag? = nil) -> ViewController {
++    return themeSettingsController(context: context, focusOnItemTag: focusOnItemTag, ghostAppearanceOnly: false)
++}
++
++public func themeSettingsController(context: AccountContext, focusOnItemTag: ThemeSettingsEntryTag? = nil, ghostAppearanceOnly: Bool) -> ViewController {
+     #if DEBUG
+     BuiltinWallpaperData.generate(network: context.account.network)
+     #endif
+@@ -1140,6 +1152,7 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
+         context.sharedContext.presentationData,
+         context.sharedContext.accountManager.sharedData(keys: [
+             ApplicationSpecificSharedDataKeys.presentationThemeSettings,
++            ApplicationSpecificSharedDataKeys.ayuNormalAppearance,
+             ApplicationSpecificSharedDataKeys.chatSettings,
+             ApplicationSpecificSharedDataKeys.mediaDisplaySettings,
+             SharedDataKeys.chatThemes,
+@@ -1207,8 +1220,11 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
+         let bubbleModeChanged = previousBubbleMode.swap(bubbleMode).flatMap { $0 != bubbleMode } ?? false
+         let showsBubbleModeSwitch = showsBubbleFreeModeSetting(isBubbleFreeModeAvailable: isBubbleFreeModeAvailable(appConfiguration: context.currentAppConfiguration.with { $0 }), isInUse: !bubbleMode)
+         
+-        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(presentationData.strings.Appearance_Title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: themeSettingsControllerEntries(presentationData: presentationData, presentationThemeSettings: settings, chatSettings: chatSettings, mediaSettings: mediaSettings, themeReference: themeReference, availableThemes: availableThemes, availableAppIcons: availableAppIcons, currentAppIconName: currentAppIconName, isPremium: isPremium, chatThemes: chatThemes, animatedEmojiStickers: animatedEmojiStickers, accountPeer: accountPeer, nameColors: context.peerNameColors, showsBubbleModeSwitch: showsBubbleModeSwitch), style: .blocks, ensureVisibleItemTag: focusOnItemTag, animateChanges: bubbleModeChanged)
++        let appearanceTitle = sharedData.entries[ApplicationSpecificSharedDataKeys.ayuNormalAppearance] == nil
++            ? presentationData.strings.Appearance_Title
++            : i18n("Ayu.GhostAppearanceTitle", presentationData.strings.baseLanguageCode)
++        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(appearanceTitle), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
++        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: themeSettingsControllerEntries(presentationData: presentationData, presentationThemeSettings: settings, chatSettings: chatSettings, mediaSettings: mediaSettings, themeReference: themeReference, availableThemes: availableThemes, availableAppIcons: availableAppIcons, currentAppIconName: currentAppIconName, isPremium: isPremium, chatThemes: chatThemes, animatedEmojiStickers: animatedEmojiStickers, accountPeer: accountPeer, nameColors: context.peerNameColors, showsBubbleModeSwitch: showsBubbleModeSwitch, ghostAppearanceOnly: ghostAppearanceOnly), style: .blocks, ensureVisibleItemTag: focusOnItemTag, animateChanges: bubbleModeChanged)
+         
+         return (controllerState, (listState, arguments))
+     }
+@@ -1314,7 +1330,10 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
+         if case let .cloud(theme) = theme {
+             cloudTheme = theme.theme
+         }
+-        let _ = applyTheme(accountManager: context.sharedContext.accountManager, account: context.account, theme: cloudTheme).start()
++        let editingGhost = AyuGramSettings.shared.usesGhostAppearance
++        if !editingGhost {
++            let _ = applyTheme(accountManager: context.sharedContext.accountManager, account: context.account, theme: cloudTheme).start()
++        }
+         
+         let currentTheme = context.sharedContext.accountManager.transaction { transaction -> (PresentationThemeReference) in
+             let settings = transaction.getSharedData(ApplicationSpecificSharedDataKeys.presentationThemeSettings)?.get(PresentationThemeSettings.self) ?? PresentationThemeSettings.defaultSettings
+@@ -1348,6 +1367,10 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
+             }
+ 
+             let _ = updatePresentationThemeSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
++                // A wallpaper request can finish after the user switches profiles.
++                guard editingGhost == AyuGramSettings.shared.usesGhostAppearance else {
++                    return current
++                }
+                 if !current.chatBubbleSettings.bubbleMode {
+                     var updated = current
+                     updated.currentModeTheme = updatedTheme
+@@ -1383,6 +1406,7 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
+         pushControllerImpl?(controller)
+     }
+     selectAccentColorImpl = { accentColor in
++        let editingGhost = AyuGramSettings.shared.usesGhostAppearance
+         var wallpaperSignal: Signal<TelegramWallpaper?, NoError> = .single(nil)
+         if let colorWallpaper = accentColor?.wallpaper, case let .file(file) = colorWallpaper {
+             wallpaperSignal = cachedWallpaper(engine: context.engine, network: context.account.network, slug: file.slug, settings: colorWallpaper.settings)
+@@ -1401,6 +1425,9 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
+         let _ = (wallpaperSignal
+         |> deliverOnMainQueue).start(next: { presetWallpaper in
+             let _ = updatePresentationThemeSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
++                guard editingGhost == AyuGramSettings.shared.usesGhostAppearance else {
++                    return current
++                }
+                 let autoNightModeTriggered = context.sharedContext.currentPresentationData.with { $0 }.autoNightModeTriggered
+                 var currentTheme = current.currentModeTheme
+                 if autoNightModeTriggered {
 diff --git a/submodules/TelegramCore/Sources/SyncCore/SyncCore_AppConfiguration.swift b/submodules/TelegramCore/Sources/SyncCore/SyncCore_AppConfiguration.swift
 index 126d1c189b02e511fc855d26ef50873923da4919..63382ae6d0598a23ba42a7418b85c6e43614d808 100644
 --- a/submodules/TelegramCore/Sources/SyncCore/SyncCore_AppConfiguration.swift
@@ -11898,10 +12163,56 @@ index 1cc59b2c99ae44a39b4ca52da82ee50c232fa4e7..9a3767a1aaeae1127ce15abc4e4c92ff
                      
                      if case .user = component.slice.effectivePeer, !isLiveStream {
 diff --git a/submodules/TelegramUI/Sources/AppDelegate.swift b/submodules/TelegramUI/Sources/AppDelegate.swift
-index dcc8d839c91280ad01580368a51f63b535a055f3..8bc9f65887b229c59634a2b41b84286be52d84a4 100644
+index dcc8d839c91280ad01580368a51f63b535a055f3..7c20e5dfd958f5386b4976b7b7d383c5388a97be 100644
 --- a/submodules/TelegramUI/Sources/AppDelegate.swift
 +++ b/submodules/TelegramUI/Sources/AppDelegate.swift
-@@ -1503,8 +1503,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+@@ -286,6 +286,30 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+     private let authContextDisposable = MetaDisposable()
+     
+     private let logoutDisposable = MetaDisposable()
++    private let ghostAppearanceDisposable = MetaDisposable()
++
++    // Both the Chats shortcut and the settings switch post the same notification.
++    // Wait for the first transaction before loading presentation data at launch.
++    private func startGhostAppearance(accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<Bool, NoError> {
++        let ready = ValuePromise<Bool>(ignoreRepeated: true)
++        let changes = Signal<Bool, NoError> { subscriber in
++            let observer = NotificationCenter.default.addObserver(forName: AyuGramSettings.didChange, object: nil, queue: .main) { _ in
++                subscriber.putNext(AyuGramSettings.shared.usesGhostAppearance)
++            }
++            subscriber.putNext(AyuGramSettings.shared.usesGhostAppearance)
++            return ActionDisposable {
++                NotificationCenter.default.removeObserver(observer)
++            }
++        }
++        self.ghostAppearanceDisposable.set((changes
++        |> distinctUntilChanged
++        |> mapToQueue { ghost in
++            ayuGramSwitchAppearance(accountManager: accountManager, ghost: ghost)
++        }).start(next: { _ in
++            ready.set(true)
++        }))
++        return ready.get() |> take(1)
++    }
+     
+     private let openNotificationSettingsWhenReadyDisposable = MetaDisposable()
+     private let openChatWhenReadyDisposable = MetaDisposable()
+@@ -1204,7 +1228,13 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+             }
+         }
+         
+-        let sharedContextSignal = currentPresentationDataAndSettings(accountManager: accountManager, systemUserInterfaceStyle: systemUserInterfaceStyle)
++        ayuGramGhostAppearanceController = { context in
++            themeSettingsController(context: context, ghostAppearanceOnly: true)
++        }
++        let sharedContextSignal = self.startGhostAppearance(accountManager: accountManager)
++        |> mapToSignal { _ in
++            currentPresentationDataAndSettings(accountManager: accountManager, systemUserInterfaceStyle: systemUserInterfaceStyle)
++        }
+         |> map { initialPresentationDataAndSettings -> (AccountManager, InitialPresentationDataAndSettings) in
+             return (accountManager, initialPresentationDataAndSettings)
+         }
+@@ -1503,8 +1533,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                          print("Application: context took \(readyTime) to become ready")
                      }
                      print("Launch to ready took \((CFAbsoluteTimeGetCurrent() - launchStartTime) * 1000.0) ms")
@@ -11911,7 +12222,7 @@ index dcc8d839c91280ad01580368a51f63b535a055f3..8bc9f65887b229c59634a2b41b84286b
                      ayuGramOpenWebSearch = { context, query in
                          guard let navigationController = context.sharedContext.mainWindow?.viewController as? NavigationController else {
                              return
-@@ -1521,7 +1520,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+@@ -1521,7 +1550,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                          }
                          navigationController.pushViewController(ayuGramAssistantController(context: context))
                      }
@@ -11919,7 +12230,7 @@ index dcc8d839c91280ad01580368a51f63b535a055f3..8bc9f65887b229c59634a2b41b84286b
  
                      self.mainWindow.debugAction = nil
                      self.mainWindow.viewController = context.rootController
-@@ -1552,20 +1550,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+@@ -1552,20 +1580,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                      
                      self.resetIntentsIfNeeded(context: context.context)
                      
@@ -11940,7 +12251,7 @@ index dcc8d839c91280ad01580368a51f63b535a055f3..8bc9f65887b229c59634a2b41b84286b
                      self.crashReportPromptDisposable.set(setupCrashReportPrompt(context: context.context, isInternalBuild: buildConfig.isInternalBuild, navigationController: context.rootController, present: { [weak appDelegate = self, weak applicationContext = context] controller in
                          guard let appDelegate, let applicationContext, appDelegate.contextValue === applicationContext else { return }
                          appDelegate.mainWindow.present(controller, on: .root)
-@@ -1645,11 +1629,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+@@ -1645,11 +1659,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
          }))
          
          
@@ -11952,7 +12263,7 @@ index dcc8d839c91280ad01580368a51f63b535a055f3..8bc9f65887b229c59634a2b41b84286b
  
          let logoutDataSignal: Signal<(AccountManager, Set<PeerId>), NoError> = self.sharedContextPromise.get()
          |> take(1)
-@@ -2256,7 +2235,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+@@ -2256,7 +2265,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
      func runForegroundTasks() {
          
          
@@ -11960,7 +12271,7 @@ index dcc8d839c91280ad01580368a51f63b535a055f3..8bc9f65887b229c59634a2b41b84286b
          
          let _ = (self.sharedContextPromise.get()
          |> take(1)
-@@ -2265,12 +2243,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+@@ -2265,12 +2273,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
               |> take(1)
               |> deliverOnMainQueue).start(next: { activeAccounts in
                  for (_, context, _) in activeAccounts.accounts {
@@ -11973,7 +12284,15 @@ index dcc8d839c91280ad01580368a51f63b535a055f3..8bc9f65887b229c59634a2b41b84286b
                      (context.downloadedMediaStoreManager as? DownloadedMediaStoreManagerImpl)?.runTasks()
                  }
              })
-@@ -3810,182 +3782,6 @@ final class UpdateSettings: Codable, Equatable {
+@@ -2327,6 +2329,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+     }
+     
+     func applicationWillTerminate(_ application: UIApplication) {
++        self.ghostAppearanceDisposable.dispose()
+         Logger.shared.log("App \(self.episodeId)", "terminating")
+         AyuGramBackgroundNotifier.current?.notifyTerminated()
+     }
+@@ -3810,182 +3813,6 @@ final class UpdateSettings: Codable, Equatable {
      }
  }
  
@@ -12227,6 +12546,64 @@ index 0c29d6bf85fdc0b79b1ff4dc3d44fd77baab6c67..af9433b68723936317a0665bdc392d4a
                      AyuGramClientBadges.shared.setActiveAccount(self.activeAccountsValue!.primary?.account.peerId.toInt64())
                      AyuGramProfileRelay.shared.setActiveAccount(self.activeAccountsValue!.primary?.account.peerId.id._internalGetInt64Value())
                      
+diff --git a/submodules/TelegramUIPreferences/Sources/PostboxKeys.swift b/submodules/TelegramUIPreferences/Sources/PostboxKeys.swift
+index f0dfc72d7ee3cdc0b0681e8be6ccada82a5ab270..b939bf36ee599be7b4d04062f0eda298bb3d24a2 100644
+--- a/submodules/TelegramUIPreferences/Sources/PostboxKeys.swift
++++ b/submodules/TelegramUIPreferences/Sources/PostboxKeys.swift
+@@ -47,6 +47,8 @@ public struct ApplicationSpecificPreferencesKeys {
+ private enum ApplicationSpecificSharedDataKeyValues: Int32 {
+     // MARK: Swiftgram
+     case sgStatus = 999
++    case ayuNormalAppearance = 998
++    case ayuGhostAppearance = 997
+     case inAppNotificationSettings = 0
+     case presentationPasscodeSettings = 1
+     case automaticMediaDownloadSettings = 2
+@@ -76,6 +78,8 @@ private enum ApplicationSpecificSharedDataKeyValues: Int32 {
+ public struct ApplicationSpecificSharedDataKeys {
+     // MARK: Swiftgram
+     public static let sgStatus: EngineDataBuffer = applicationSpecificSharedDataKey(ApplicationSpecificSharedDataKeyValues.sgStatus.rawValue)
++    public static let ayuNormalAppearance = applicationSpecificSharedDataKey(ApplicationSpecificSharedDataKeyValues.ayuNormalAppearance.rawValue)
++    public static let ayuGhostAppearance = applicationSpecificSharedDataKey(ApplicationSpecificSharedDataKeyValues.ayuGhostAppearance.rawValue)
+     public static let inAppNotificationSettings: EngineDataBuffer = applicationSpecificSharedDataKey(ApplicationSpecificSharedDataKeyValues.inAppNotificationSettings.rawValue)
+     public static let presentationPasscodeSettings: EngineDataBuffer = applicationSpecificSharedDataKey(ApplicationSpecificSharedDataKeyValues.presentationPasscodeSettings.rawValue)
+     public static let automaticMediaDownloadSettings: EngineDataBuffer = applicationSpecificSharedDataKey(ApplicationSpecificSharedDataKeyValues.automaticMediaDownloadSettings.rawValue)
+diff --git a/submodules/TelegramUIPreferences/Sources/PresentationThemeSettings.swift b/submodules/TelegramUIPreferences/Sources/PresentationThemeSettings.swift
+index aec2ae4e720a190f96ce9a91bade804e23c3a71a..e61113c7be6ecd286a9530b29a4b7e464ef9b39f 100644
+--- a/submodules/TelegramUIPreferences/Sources/PresentationThemeSettings.swift
++++ b/submodules/TelegramUIPreferences/Sources/PresentationThemeSettings.swift
+@@ -856,6 +856,31 @@ public struct PresentationThemeSettings: Codable {
+     }
+ }
+ 
++/// Telegram's editors always read and write the active entry. Keep the inactive
++/// profile in the same transaction. A saved normal profile means Ghost is active.
++public func ayuGramSwitchAppearance(accountManager: AccountManager<TelegramAccountManagerTypes>, ghost: Bool) -> Signal<Void, NoError> {
++    return accountManager.transaction { transaction -> Void in
++        let activeKey = ApplicationSpecificSharedDataKeys.presentationThemeSettings
++        let normalKey = ApplicationSpecificSharedDataKeys.ayuNormalAppearance
++        let ghostKey = ApplicationSpecificSharedDataKeys.ayuGhostAppearance
++        let normal = transaction.getSharedData(normalKey)
++        guard ghost != (normal != nil) else {
++            return
++        }
++
++        // Copy the current profile on first use, including implicit defaults.
++        // Preserve the original entries verbatim across subsequent switches.
++        let current: EnginePreferencesEntry? = transaction.getSharedData(activeKey) ?? EnginePreferencesEntry(PresentationThemeSettings.defaultSettings)
++        guard let current else {
++            return
++        }
++        let next = ghost ? transaction.getSharedData(ghostKey) ?? current : normal
++        transaction.updateSharedData(ghost ? normalKey : ghostKey, { _ in current })
++        transaction.updateSharedData(activeKey, { _ in next })
++        transaction.updateSharedData(ghost ? ghostKey : normalKey, { _ in nil })
++    }
++}
++
+ public func updatePresentationThemeSettingsInteractively(accountManager: AccountManager<TelegramAccountManagerTypes>, _ f: @escaping (PresentationThemeSettings) -> PresentationThemeSettings) -> Signal<Void, NoError> {
+     return accountManager.transaction { transaction -> Void in
+         transaction.updateSharedData(ApplicationSpecificSharedDataKeys.presentationThemeSettings, { entry in
 diff --git a/submodules/TranslateUI/Sources/ChatTranslation.swift b/submodules/TranslateUI/Sources/ChatTranslation.swift
 index d19edf3a1a174c7616da40132fcd5f9bf7e893a9..c60d8f07caa0a8ab2c59dc1052a7f48f00d92a85 100644
 --- a/submodules/TranslateUI/Sources/ChatTranslation.swift
