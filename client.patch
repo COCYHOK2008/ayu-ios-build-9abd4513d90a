@@ -112043,10 +112043,10 @@ index 0000000000000000000000000000000000000000..5af9a0573daa5b47d555b40894df5158
 +    print('Security checks verified', flush=True)
 diff --git a/ci/ayugram_receipt_checks.py b/ci/ayugram_receipt_checks.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..02091fa4c289ff98d8d3b106100448f5c2885b60
+index 0000000000000000000000000000000000000000..08b40e1d9184c44e54657e4f8f562e397c123d01
 --- /dev/null
 +++ b/ci/ayugram_receipt_checks.py
-@@ -0,0 +1,284 @@
+@@ -0,0 +1,347 @@
 +import json
 +from pathlib import Path
 +import re
@@ -112098,6 +112098,7 @@ index 0000000000000000000000000000000000000000..02091fa4c289ff98d8d3b106100448f5
 +    subprocess.run([binary], check=True, timeout=10)
 +    from ayugram_receipt_regressions import check_receipt_regressions
 +    check_receipt_regressions(source, output)
++    check_queued_receipts(source, output)
 +    check_gallery_receipt_alerts(source, output)
 +    check_context_menu_receipt_alerts(source, output)
 +    print('Receipt strings validated in all 37 languages; production send guard passed', flush=True)
@@ -112330,6 +112331,68 @@ index 0000000000000000000000000000000000000000..02091fa4c289ff98d8d3b106100448f5
 +    file.write_text(fixture)
 +    binary = output / 'context-menu-receipt-tests'
 +    subprocess.run(['xcrun', 'swiftc', '-swift-version', '5', '-warnings-as-errors', file, '-o', binary], check=True)
++    subprocess.run([binary], check=True, timeout=10)
++
++
++def check_queued_receipts(source, output):
++    """Resubscribe to the same production signal after toggling each privacy flag."""
++    state = source / 'submodules/TelegramCore/Sources/State'
++    for name, count in (('PendingThreadReads', 2), ('SynchronizePeerReadState', 4),
++                        ('ManagedConsumePersonalMessagesActions', 4),
++                        ('ManagedSynchronizeConsumeMessageContentsOperations', 2)):
++        code = (state / (name + '.swift')).read_text()
++        assert code.count('RetryingTransientErrors(ayuAutomaticReceipt(') == count, name
++        assert not re.search(r'RetryingTransientErrors\(network.request\(Api.functions.\w+\.(read|markDialogUnread)', code), name
++    core = (state / 'Core/SyncCoreReadStateExecutors.swift').read_text()
++    for function in ('syncCorePeerReadPush', 'syncCoreThreadReadPush'):
++        body = declaration(core, 'func ' + function + '(')
++        assert body.index('snapshot.suppressRead') < body.index('network.request(')
++    assert 'snapshot.suppressRead' in declaration((state / 'MessageCounterExecutors.swift').read_text(), 'func messageCounterReadAllRequest(')
++    gate = declaration((state / 'ReadStateRequestRetry.swift').read_text(), 'func ayuAutomaticReceipt<')
++    definite = declaration((state / 'HistoryFillRequestRetry.swift').read_text(), 'func historyFillRequestErrorIsDefinite(')
++    fixture = output / 'main.swift'
++    fixture.write_text('''
++import Foundation
++import SwiftSignalKit
++struct MTRpcError { let errorCode: Int32; let errorDescription: String? }
++let domain = "local.ayu.test." + UUID().uuidString
++let storage = UserDefaults(suiteName: domain)!
++defer { storage.removePersistentDomain(forName: domain) }
++extension AyuGramSettings { static let shared = AyuGramSettings(defaults: storage) }
++''' + gate + definite + '''
++var attempts = 0
++var cancelled = 0
++let request = ayuAutomaticReceipt(Signal<Int, MTRpcError> { subscriber in
++    attempts += 1
++    subscriber.putError(MTRpcError(errorCode: 500, errorDescription: "OFFLINE"))
++    return EmptyDisposable
++})
++func attempt() {
++    _ = request.start(error: { error in
++        if historyFillRequestErrorIsDefinite(error) { cancelled += 1 }
++    })
++}
++attempt()
++precondition(attempts == 1 && cancelled == 0)
++AyuGramSettings.shared.update { $0.ghostMode = true }
++attempt()
++precondition(attempts == 1 && cancelled == 1)
++AyuGramSettings.shared.update { $0.ghostMode = false; $0.antiRead = true }
++attempt()
++precondition(attempts == 1 && cancelled == 2)
++AyuGramSettings.shared.update { $0.antiRead = false }
++attempt()
++precondition(attempts == 2 && cancelled == 2)
++print("PASS automatic receipt retry after Ghost Mode and anti-read toggles")
++''')
++    swift = ['xcrun', 'swiftc', '-swift-version', '5']
++    kit = source / 'submodules/SSignalKit/SwiftSignalKit/Source'
++    subprocess.run(swift + ['-parse-as-library', '-module-name', 'SwiftSignalKit', '-emit-library', '-emit-module',
++                            '-emit-module-path', output / 'SwiftSignalKit.swiftmodule', '-o', output / 'libSwiftSignalKit.dylib',
++                            *sorted(kit.glob('*.swift'))], check=True)
++    binary = output / 'receipt-retries'
++    subprocess.run(swift + ['-warnings-as-errors', '-I', output, '-L', output, '-lSwiftSignalKit',
++                            source / 'Ayu/Settings/AyuGramSettings.swift', fixture, '-o', binary], check=True)
 +    subprocess.run([binary], check=True, timeout=10)
 diff --git a/ci/ayugram_receipt_regressions.py b/ci/ayugram_receipt_regressions.py
 new file mode 100644
@@ -128836,7 +128899,7 @@ index 580977cf6a089d6722c243d0b87e838038fe9a7c..4ce17d26386357b3d6eed3c949dab215
                                          updatedMedia[i] = TelegramMediaExpiredContent(data: .image)
                                      } else if let file = updatedMedia[i] as? TelegramMediaFile {
 diff --git a/submodules/TelegramCore/Sources/State/ManagedConsumePersonalMessagesActions.swift b/submodules/TelegramCore/Sources/State/ManagedConsumePersonalMessagesActions.swift
-index b05d265c2fd82d27d67c945a98a9a4305fc43adc..210e66e5bec61045dbee4fbb888847a0c2af5a97 100644
+index b05d265c2fd82d27d67c945a98a9a4305fc43adc..c3eaed9b913a38b4771760e6f9485dda0247434c 100644
 --- a/submodules/TelegramCore/Sources/State/ManagedConsumePersonalMessagesActions.swift
 +++ b/submodules/TelegramCore/Sources/State/ManagedConsumePersonalMessagesActions.swift
 @@ -1,3 +1,4 @@
@@ -128844,7 +128907,7 @@ index b05d265c2fd82d27d67c945a98a9a4305fc43adc..210e66e5bec61045dbee4fbb888847a0
  import Foundation
  import Postbox
  import SwiftSignalKit
-@@ -223,6 +224,12 @@ func managedReadReactionOrPollVoteActions(postbox: Postbox, network: Network, st
+@@ -223,8 +224,14 @@ func managedReadReactionOrPollVoteActions(postbox: Postbox, network: Network, st
  }
  
  private func synchronizeConsumeMessageContents(transaction: Transaction, postbox: Postbox, network: Network, stateManager: AccountStateManager, id: MessageId) -> Signal<Void, NoError> {
@@ -128855,9 +128918,21 @@ index b05d265c2fd82d27d67c945a98a9a4305fc43adc..210e66e5bec61045dbee4fbb888847a0
 +        return .complete()
 +    }
      if id.peerId.namespace == Namespaces.Peer.CloudUser || id.peerId.namespace == Namespaces.Peer.CloudGroup {
-         return requestRetryingTransientErrors(network.request(Api.functions.messages.readMessageContents(id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "messages.readMessageContents" })
+-        return requestRetryingTransientErrors(network.request(Api.functions.messages.readMessageContents(id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "messages.readMessageContents" })
++        return requestRetryingTransientErrors(ayuAutomaticReceipt(network.request(Api.functions.messages.readMessageContents(id: [id.id]))), logTag: "ConsumePersonalMessagesActions", describe: { "messages.readMessageContents" })
              |> map(Optional.init)
-@@ -292,6 +299,11 @@ private func synchronizeConsumeMessageContents(transaction: Transaction, postbox
+             |> `catch` { _ -> Signal<Api.messages.AffectedMessages?, NoError> in
+                 return .single(nil)
+@@ -259,7 +266,7 @@ private func synchronizeConsumeMessageContents(transaction: Transaction, postbox
+             }
+     } else if id.peerId.namespace == Namespaces.Peer.CloudChannel {
+         if let peer = transaction.getPeer(id.peerId), let inputChannel = apiInputChannel(peer) {
+-            return requestRetryingTransientErrors(network.request(Api.functions.channels.readMessageContents(channel: inputChannel, id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "channels.readMessageContents" })
++            return requestRetryingTransientErrors(ayuAutomaticReceipt(network.request(Api.functions.channels.readMessageContents(channel: inputChannel, id: [id.id]))), logTag: "ConsumePersonalMessagesActions", describe: { "channels.readMessageContents" })
+                 |> `catch` { _ -> Signal<Api.Bool, NoError> in
+                     return .single(.boolFalse)
+                 } |> mapToSignal { result -> Signal<Void, NoError> in
+@@ -292,8 +299,13 @@ private func synchronizeConsumeMessageContents(transaction: Transaction, postbox
  }
  
  private func synchronizeReadMessageReactionsOrPollVotes(transaction: Transaction, postbox: Postbox, network: Network, stateManager: AccountStateManager, id: MessageId) -> Signal<Void, NoError> {
@@ -128867,8 +128942,20 @@ index b05d265c2fd82d27d67c945a98a9a4305fc43adc..210e66e5bec61045dbee4fbb888847a0
 +        return .complete()
 +    }
      if id.peerId.namespace == Namespaces.Peer.CloudUser || id.peerId.namespace == Namespaces.Peer.CloudGroup {
-         return requestRetryingTransientErrors(network.request(Api.functions.messages.readMessageContents(id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "messages.readMessageContents" })
+-        return requestRetryingTransientErrors(network.request(Api.functions.messages.readMessageContents(id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "messages.readMessageContents" })
++        return requestRetryingTransientErrors(ayuAutomaticReceipt(network.request(Api.functions.messages.readMessageContents(id: [id.id]))), logTag: "ConsumePersonalMessagesActions", describe: { "messages.readMessageContents" })
          |> map(Optional.init)
+         |> `catch` { _ -> Signal<Api.messages.AffectedMessages?, NoError> in
+             return .single(nil)
+@@ -335,7 +347,7 @@ private func synchronizeReadMessageReactionsOrPollVotes(transaction: Transaction
+         }
+     } else if id.peerId.namespace == Namespaces.Peer.CloudChannel {
+         if let peer = transaction.getPeer(id.peerId), let inputChannel = apiInputChannel(peer) {
+-            return requestRetryingTransientErrors(network.request(Api.functions.channels.readMessageContents(channel: inputChannel, id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "channels.readMessageContents" })
++            return requestRetryingTransientErrors(ayuAutomaticReceipt(network.request(Api.functions.channels.readMessageContents(channel: inputChannel, id: [id.id]))), logTag: "ConsumePersonalMessagesActions", describe: { "channels.readMessageContents" })
+             |> `catch` { _ -> Signal<Api.Bool, NoError> in
+                 return .single(.boolFalse)
+             }
 diff --git a/submodules/TelegramCore/Sources/State/ManagedLocalInputActivities.swift b/submodules/TelegramCore/Sources/State/ManagedLocalInputActivities.swift
 index e8e08874bb16f409fa0ab474b127f76726745a98..ed1ec08477a72bd031e5f254c4e57a71f40e686a 100644
 --- a/submodules/TelegramCore/Sources/State/ManagedLocalInputActivities.swift
@@ -128929,7 +129016,7 @@ index 4921821967f3de0f0997a9f6a10750da53f95b38..19f404be15d8ebb89b8dc09cb6a46e58
          }
          transaction.replaceAdditionalChatListItems(additionalChatListItems)
 diff --git a/submodules/TelegramCore/Sources/State/ManagedSynchronizeConsumeMessageContentsOperations.swift b/submodules/TelegramCore/Sources/State/ManagedSynchronizeConsumeMessageContentsOperations.swift
-index 8709b8cd90bad0198068214fc8ab3c5aae45d16f..0d2da5a055dedeec68152039e142a400d27cd5b0 100644
+index 8709b8cd90bad0198068214fc8ab3c5aae45d16f..c0464e075fce7a1f2b6045da6a9d9f333f53f890 100644
 --- a/submodules/TelegramCore/Sources/State/ManagedSynchronizeConsumeMessageContentsOperations.swift
 +++ b/submodules/TelegramCore/Sources/State/ManagedSynchronizeConsumeMessageContentsOperations.swift
 @@ -1,3 +1,4 @@
@@ -128937,14 +129024,26 @@ index 8709b8cd90bad0198068214fc8ab3c5aae45d16f..0d2da5a055dedeec68152039e142a400
  import Foundation
  import Postbox
  import SwiftSignalKit
-@@ -130,6 +131,7 @@ func managedSynchronizeConsumeMessageContentOperations(postbox: Postbox, network
+@@ -130,8 +131,9 @@ func managedSynchronizeConsumeMessageContentOperations(postbox: Postbox, network
  }
  
  private func synchronizeConsumeMessageContents(transaction: Transaction, network: Network, stateManager: AccountStateManager, peerId: PeerId, operation: SynchronizeConsumeMessageContentsOperation, once: SyncCoreOutboxAttempt? = nil) -> Signal<Void, NoError> {
 +    guard !AyuGramSettings.shared.snapshot.suppressRead else { return .complete() }
      if peerId.namespace == Namespaces.Peer.CloudUser || peerId.namespace == Namespaces.Peer.CloudGroup {
-         return requestRetryingTransientErrors(network.request(Api.functions.messages.readMessageContents(id: operation.messageIds.map { $0.id })), once: once, logTag: "SynchronizeConsumeMessageContents", describe: { "messages.readMessageContents" })
+-        return requestRetryingTransientErrors(network.request(Api.functions.messages.readMessageContents(id: operation.messageIds.map { $0.id })), once: once, logTag: "SynchronizeConsumeMessageContents", describe: { "messages.readMessageContents" })
++        return requestRetryingTransientErrors(ayuAutomaticReceipt(network.request(Api.functions.messages.readMessageContents(id: operation.messageIds.map { $0.id }))), once: once, logTag: "SynchronizeConsumeMessageContents", describe: { "messages.readMessageContents" })
          |> map(Optional.init)
+         |> `catch` { _ -> Signal<Api.messages.AffectedMessages?, NoError> in
+             return .single(nil)
+@@ -148,7 +150,7 @@ private func synchronizeConsumeMessageContents(transaction: Transaction, network
+         }
+     } else if peerId.namespace == Namespaces.Peer.CloudChannel {
+         if let peer = transaction.getPeer(peerId), let inputChannel = apiInputChannel(peer) {
+-            return requestRetryingTransientErrors(network.request(Api.functions.channels.readMessageContents(channel: inputChannel, id: operation.messageIds.map { $0.id })), once: once, logTag: "SynchronizeConsumeMessageContents", describe: { "channels.readMessageContents" })
++            return requestRetryingTransientErrors(ayuAutomaticReceipt(network.request(Api.functions.channels.readMessageContents(channel: inputChannel, id: operation.messageIds.map { $0.id }))), once: once, logTag: "SynchronizeConsumeMessageContents", describe: { "channels.readMessageContents" })
+             |> map(Optional.init)
+             |> `catch` { _ -> Signal<Api.Bool?, NoError> in
+                 return .single(nil)
 diff --git a/submodules/TelegramCore/Sources/State/ManagedSynchronizeMarkAllUnseenPersonalMessagesOperations.swift b/submodules/TelegramCore/Sources/State/ManagedSynchronizeMarkAllUnseenPersonalMessagesOperations.swift
 index ff27fc7ff32ea32be9c6e8c5696aaefd7ed55c36..f7770334d6be2bcb729cc95a36168e90d9746991 100644
 --- a/submodules/TelegramCore/Sources/State/ManagedSynchronizeMarkAllUnseenPersonalMessagesOperations.swift
@@ -129118,7 +129217,7 @@ index a3ff5108901a495d75314db61d63960d94e3d4d1..53eb777f30f137f3ad1d81c47703e48f
                          for subscriber in context.messageDeliveredSubscribers.copyItems() {
                              subscriber(pendingMessagesDelivered)
 diff --git a/submodules/TelegramCore/Sources/State/PendingThreadReads.swift b/submodules/TelegramCore/Sources/State/PendingThreadReads.swift
-index 645c51d3f5e5c577884bd3a32d8c19fc87c98253..183646cfd4dac0ce27963981a882eea7a8a660e0 100644
+index 645c51d3f5e5c577884bd3a32d8c19fc87c98253..c7097dca95bb737ca16a957ade296a0eaa36e3e8 100644
 --- a/submodules/TelegramCore/Sources/State/PendingThreadReads.swift
 +++ b/submodules/TelegramCore/Sources/State/PendingThreadReads.swift
 @@ -1,3 +1,4 @@
@@ -129134,7 +129233,7 @@ index 645c51d3f5e5c577884bd3a32d8c19fc87c98253..183646cfd4dac0ce27963981a882eea7
      transaction.updatePreferencesEntry(key: PreferencesKeys.pendingThreadReads, { entry in
          var items = pendingThreadReadItems(entry)
          if let index = items.firstIndex(where: { $0.peerId == peerId.toInt64() && $0.threadId == threadId }) {
-@@ -98,7 +100,7 @@ private func pushThreadRead(postbox: Postbox, network: Network, item: PendingThr
+@@ -98,17 +100,17 @@ private func pushThreadRead(postbox: Postbox, network: Network, item: PendingThr
      }
      |> mapToSignal { request -> Signal<Never, NoError> in
          let sent: Signal<Void, NoError>
@@ -129143,6 +129242,18 @@ index 645c51d3f5e5c577884bd3a32d8c19fc87c98253..183646cfd4dac0ce27963981a882eea7
          case nil:
              Logger.shared.log("SynchronizePeerReadStates", "\(peerId) thread \(item.threadId): read to \(item.maxId) cannot be sent (the chat is not stored or cannot be named); dropped")
              sent = .single(Void())
+         case let .discussion(inputPeer)?:
+-            sent = readStateRequestRetryingTransientErrors(network.request(Api.functions.messages.readDiscussion(peer: inputPeer, msgId: Int32(clamping: item.threadId), readMaxId: item.maxId)), describe: { "\(peerId) thread \(item.threadId): messages.readDiscussion(\(item.maxId))" })
++            sent = readStateRequestRetryingTransientErrors(ayuAutomaticReceipt(network.request(Api.functions.messages.readDiscussion(peer: inputPeer, msgId: Int32(clamping: item.threadId), readMaxId: item.maxId))), describe: { "\(peerId) thread \(item.threadId): messages.readDiscussion(\(item.maxId))" })
+             |> map { _ -> Void in
+                 return Void()
+             }
+         case let .savedHistory(inputPeer, subPeer)?:
+-            sent = readStateRequestRetryingTransientErrors(network.request(Api.functions.messages.readSavedHistory(parentPeer: inputPeer, peer: subPeer, maxId: item.maxId)), describe: { "\(peerId) thread \(item.threadId): messages.readSavedHistory(\(item.maxId))" })
++            sent = readStateRequestRetryingTransientErrors(ayuAutomaticReceipt(network.request(Api.functions.messages.readSavedHistory(parentPeer: inputPeer, peer: subPeer, maxId: item.maxId))), describe: { "\(peerId) thread \(item.threadId): messages.readSavedHistory(\(item.maxId))" })
+             |> map { _ -> Void in
+                 return Void()
+             }
 diff --git a/submodules/TelegramCore/Sources/State/PinnedChatsServerWrite.swift b/submodules/TelegramCore/Sources/State/PinnedChatsServerWrite.swift
 index 09e7ac43571d1563578604b76ff9eb0a18dfadff..5c499c7277a44f343aaa95956dcf4534743cc2b8 100644
 --- a/submodules/TelegramCore/Sources/State/PinnedChatsServerWrite.swift
@@ -129178,6 +129289,31 @@ index ad9e443fef01254fac50d498351649afa5ac85b8..d258fb23ab26aef65a2ba666ebcd2d48
                                      }
                                  case .clearHistory:
                                      _internal_clearHistory(transaction: transaction, mediaBox: mediaBox, peerId: peerId, threadId: nil, namespaces: .all)
+diff --git a/submodules/TelegramCore/Sources/State/ReadStateRequestRetry.swift b/submodules/TelegramCore/Sources/State/ReadStateRequestRetry.swift
+index 094336e2d203680411548352d4c3d7345e3102ba..47af37d18a7325c60fbc335aae4a932497dca05e 100644
+--- a/submodules/TelegramCore/Sources/State/ReadStateRequestRetry.swift
++++ b/submodules/TelegramCore/Sources/State/ReadStateRequestRetry.swift
+@@ -1,7 +1,20 @@
++import AyuSettings
+ import Foundation
+ import SwiftSignalKit
+ import MtProtoKit
+ 
++/// A retry re-subscribes to the same signal, possibly after the user enabled Ghost Mode.
++/// End the operation through its normal definite-error path, without starting an RPC.
++/// Only automatic receipts use this gate. History queries and explicit receipts stay independent.
++func ayuAutomaticReceipt<T>(_ request: Signal<T, MTRpcError>) -> Signal<T, MTRpcError> {
++    return deferred {
++        guard !AyuGramSettings.shared.snapshot.suppressRead else {
++            return .fail(MTRpcError(errorCode: 400, errorDescription: "AYU_LOCAL_RECEIPT_SUPPRESSED"))
++        }
++        return request
++    }
++}
++
+ /// The wait before a read-state request that failed is asked again, after its `failures`-th failure in a row: 200 ms per
+ /// failure, at most 5 s (the account machine's `retryDelay`, as `forumTopicListRetryDelay`).
+ func readStateRetryDelay(failures: Int) -> Double {
 diff --git a/submodules/TelegramCore/Sources/State/ServerMessageMerge.swift b/submodules/TelegramCore/Sources/State/ServerMessageMerge.swift
 index 7c455601685b98e8d12877146acbc0309a29b014..1f28bc6bb470e62faa3c2c689c0a00aa35454f78 100644
 --- a/submodules/TelegramCore/Sources/State/ServerMessageMerge.swift
@@ -129321,7 +129457,7 @@ index dba5b155c850e249ff9ee62ebc01357bbddbb9fc..aefb6a6aa1e3e0ba69f7a72710a75c92
              updatedTypingActivities: updatedTypingActivities,
              updatedWebpages: updatedWebpages,
 diff --git a/submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift b/submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift
-index ab5370048d1bd13856e1696ee775ebcdc2c48fe9..003b2fa819db8405d7dc6d388a40c62267424351 100644
+index ab5370048d1bd13856e1696ee775ebcdc2c48fe9..cc67db5a82f7e62b75e64cebf6f9c3a7b03d4cc9 100644
 --- a/submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift
 +++ b/submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift
 @@ -1,3 +1,4 @@
@@ -129339,6 +129475,40 @@ index ab5370048d1bd13856e1696ee775ebcdc2c48fe9..003b2fa819db8405d7dc6d388a40c622
      if peerId.namespace == Namespaces.Peer.SecretChat {
          // Decide whether a request is needed before looking the peer up: inputSecretChat fails
          // with .retry when the peer is not a TelegramSecretChat, which would respin an operation
+@@ -326,13 +330,13 @@ private func pushPeerReadState(network: Network, postbox: Postbox, stateManager:
+                 switch readState {
+                 case let .idBased(maxIncomingReadId, _, _, _, markedUnread):
+                     // A transient error is asked again with the backoff; a definite answer ends the push, logged (R-1).
+-                    var pushSignal: Signal<Void, NoError> = readStateRequestRetryingTransientErrors(network.request(Api.functions.channels.readHistory(channel: Api.InputChannel.inputChannel(.init(channelId: channelId, accessHash: accessHash)), maxId: maxIncomingReadId)), describe: { "\(peerId): channels.readHistory(\(maxIncomingReadId))" })
++                    var pushSignal: Signal<Void, NoError> = readStateRequestRetryingTransientErrors(ayuAutomaticReceipt(network.request(Api.functions.channels.readHistory(channel: Api.InputChannel.inputChannel(.init(channelId: channelId, accessHash: accessHash)), maxId: maxIncomingReadId))), describe: { "\(peerId): channels.readHistory(\(maxIncomingReadId))" })
+                     |> mapToSignal { _ -> Signal<Void, NoError> in
+                         return .complete()
+                     }
+                     if markedUnread {
+                         pushSignal = pushSignal
+-                        |> then(readStateRequestRetryingTransientErrors(network.request(Api.functions.messages.markDialogUnread(flags: 1 << 0, parentPeer: nil, peer: .inputDialogPeer(.init(peer: inputPeer)))), describe: { "\(peerId): markDialogUnread" })
++                        |> then(readStateRequestRetryingTransientErrors(ayuAutomaticReceipt(network.request(Api.functions.messages.markDialogUnread(flags: 1 << 0, parentPeer: nil, peer: .inputDialogPeer(.init(peer: inputPeer))))), describe: { "\(peerId): markDialogUnread" })
+                         |> mapToSignal { _ -> Signal<Void, NoError> in
+                             return .complete()
+                         })
+@@ -351,7 +355,7 @@ private func pushPeerReadState(network: Network, postbox: Postbox, stateManager:
+                 switch readState {
+                 case let .idBased(maxIncomingReadId, _, _, _, markedUnread):
+                     // A transient error is asked again with the backoff; a definite answer ends the push, logged (R-1).
+-                    var pushSignal: Signal<Void, NoError> = readStateRequestRetryingTransientErrors(network.request(Api.functions.messages.readHistory(peer: inputPeer, maxId: maxIncomingReadId)), describe: { "\(peerId): messages.readHistory(\(maxIncomingReadId))" })
++                    var pushSignal: Signal<Void, NoError> = readStateRequestRetryingTransientErrors(ayuAutomaticReceipt(network.request(Api.functions.messages.readHistory(peer: inputPeer, maxId: maxIncomingReadId))), describe: { "\(peerId): messages.readHistory(\(maxIncomingReadId))" })
+                     |> mapToSignal { result -> Signal<Void, NoError> in
+                         if let result = result {
+                             switch result {
+@@ -365,7 +369,7 @@ private func pushPeerReadState(network: Network, postbox: Postbox, stateManager:
+ 
+                     if markedUnread {
+                         pushSignal = pushSignal
+-                        |> then(readStateRequestRetryingTransientErrors(network.request(Api.functions.messages.markDialogUnread(flags: 1 << 0, parentPeer: nil, peer: .inputDialogPeer(.init(peer: inputPeer)))), describe: { "\(peerId): markDialogUnread" })
++                        |> then(readStateRequestRetryingTransientErrors(ayuAutomaticReceipt(network.request(Api.functions.messages.markDialogUnread(flags: 1 << 0, parentPeer: nil, peer: .inputDialogPeer(.init(peer: inputPeer))))), describe: { "\(peerId): markDialogUnread" })
+                         |> mapToSignal { _ -> Signal<Void, NoError> in
+                             return .complete()
+                         })
 diff --git a/submodules/TelegramCore/Sources/Suggestions.swift b/submodules/TelegramCore/Sources/Suggestions.swift
 index 9343d6f8a82fc84bea8fcae18ada67a3a01c5a90..782352f55347df635db9206402519ca9f7852134 100644
 --- a/submodules/TelegramCore/Sources/Suggestions.swift
