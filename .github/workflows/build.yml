@@ -1,7 +1,8 @@
 name: AyuGram local build
 on:
   push:
-    paths: ['.github/workflows/build.yml']
+    branches: ['test/telegram-13.5']
+    paths: ['.github/workflows/build.yml', 'client.patch']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,19 +20,18 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
-      - name: Get AyuGram standard and apply verified patch
+      - name: Get official Telegram iOS 13.5 and apply verified patch
         working-directory: .
         run: |
           set -euo pipefail
           [[ "$RUNNER_ENVIRONMENT" == github-hosted ]] || exit 1
-          echo '4f5a7d5faedaa16cb289fec4d724163fa753b6f68bd2d9011a17e7cec0dbbca4  client.patch' | shasum -a 256 -c -
+          echo '56fa90f04088c4f9fd3f56379d8ee29ea6ab004e3bcb6f8e9caf51e792bccb52  client.patch' | shasum -a 256 -c -
           git init -q client
           cd client
-          git remote add origin https://github.com/mapix3/AyuGram-iOS.git
-          git -c protocol.version=2 fetch --no-tags --depth=1 --filter=blob:none origin b71bbf0d0b6daff18fd600950c6206c39bbda6ce
-          git sparse-checkout set --no-cone '/*' '!/push-relay/'
+          git remote add origin https://github.com/TelegramMessenger/Telegram-iOS.git
+          git -c protocol.version=2 fetch --no-tags --depth=1 --filter=blob:none origin 4334a025cfdfcbf10ed5d98d5f07914797e7c19f
           git checkout --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "b71bbf0d0b6daff18fd600950c6206c39bbda6ce"
+          test "$(git rev-parse HEAD)" = "4334a025cfdfcbf10ed5d98d5f07914797e7c19f"
           git apply --check ../client.patch
           git apply ../client.patch
           test ! -e push-relay
