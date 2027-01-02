@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RUNNER_ENVIRONMENT" == github-hosted ]] || exit 1
-          echo '64cb746c1ef174780863831fac7ee7ca71482c25d11ff86baae33bd15e2ae77e  client.patch' | shasum -a 256 -c -
+          echo 'c9a38e131d356b3aecaf78337e18783a682d1b8c32cfd309be37bf3ba6b7935e  client.patch' | shasum -a 256 -c -
           git init -q client
           cd client
           git remote add origin https://github.com/TelegramMessenger/Telegram-iOS.git

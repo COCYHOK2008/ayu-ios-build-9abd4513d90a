@@ -128712,19 +128712,16 @@ index 737a85f0da92bf77381417327202edfa0d99075d..d7f75aa73696e70c87bb616583db5d3d
          case nil:
              return .single(.failed(error: .definite(code: 0, description: "the chat or its sub-peer is not stored or cannot be named")))
 diff --git a/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift b/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
-index 436b47dbb574c59c29f6dfb81ebd567e92b9f39d..0d69bd743352f98e1ffb30cd407c93ce79ff594a 100644
+index 436b47dbb574c59c29f6dfb81ebd567e92b9f39d..73edd876409d3734867fd215203e82f22025eb26 100644
 --- a/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
 +++ b/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
-@@ -948,7 +948,7 @@ private func validateBatch(postbox: Postbox, network: Network, transaction: Tran
-                         let answerNotDeleted = fetchedMessagesWithoutRecentDeletions(transaction: transaction, messages: storeMessages, logTag: "HistoryValidation", logPrefix: "validation", keepingStored: true)
-                         let answerToStore = fetchedMessagesWithRecentEdits(transaction: transaction, messages: answerNotDeleted, since: sentAt, logTag: "HistoryValidation", logPrefix: "validation")
-                         var validMessageIds = Set<MessageId>()
--                        for message in storeMessages {
-+                        for var message in storeMessages {
-                             if case let .Id(id) = message.id {
+@@ -953,11 +953,13 @@ private func validateBatch(postbox: Postbox, network: Network, transaction: Tran
                                  validMessageIds.insert(id)
                              }
-@@ -958,6 +958,8 @@ private func validateBatch(postbox: Postbox, network: Network, transaction: Tran
+                         }
+-                        for message in answerToStore {
++                        for var message in answerToStore {
+                             if case let .Id(id) = message.id {
                                  validMessageIds.insert(id)
                                  let previousMessage = previous[id] ?? transaction.getMessage(id)
                                  
@@ -129575,7 +129572,7 @@ index 9343d6f8a82fc84bea8fcae18ada67a3a01c5a90..782352f55347df635db9206402519ca9
 +    |> distinctUntilChanged
 +}
 diff --git a/submodules/TelegramCore/Sources/SyncCore/SyncCore_AppConfiguration.swift b/submodules/TelegramCore/Sources/SyncCore/SyncCore_AppConfiguration.swift
-index fa04d5db67a70791fc2f2bd54153aa605a150862..71c3e0684ac14e2e0eb843e7abea5f75f2810364 100644
+index fa04d5db67a70791fc2f2bd54153aa605a150862..576344ea224e6d45d657cad5c4014ce3b5dfb501 100644
 --- a/submodules/TelegramCore/Sources/SyncCore/SyncCore_AppConfiguration.swift
 +++ b/submodules/TelegramCore/Sources/SyncCore/SyncCore_AppConfiguration.swift
 @@ -1,15 +1,23 @@
@@ -129598,7 +129595,7 @@ index fa04d5db67a70791fc2f2bd54153aa605a150862..71c3e0684ac14e2e0eb843e7abea5f75
      }
      
 -    init(data: JSON?, hash: Int32) {
-+    init(sgWebSettings: SGWebSettings, sgGHSettings: SGGHSettings, data: JSON?, hash: Int32) {
++    init(sgWebSettings: SGWebSettings = .defaultValue, sgGHSettings: SGGHSettings = .defaultValue, data: JSON?, hash: Int32) {
 +        self.sgWebSettings = sgWebSettings
 +        self.sgGHSettings = sgGHSettings
          self.data = data
@@ -138847,10 +138844,10 @@ index 460d73098fc4901059791fd62ddb1d8001622060..e9f792e110779f95ca8f4a90b51cc4a5
                          
                          let projectedFrame = convertFrame(sourceNodeRect, from: sourceView, to: self.view)
 diff --git a/submodules/TelegramUI/Components/DCTMultiAnimationRendererImpl/Sources/DCTMultiAnimationRendererImpl.swift b/submodules/TelegramUI/Components/DCTMultiAnimationRendererImpl/Sources/DCTMultiAnimationRendererImpl.swift
-index 7374753e70440c2abefcac8ac7be3c144d9537c1..974684eb8b67e83cffb0c8c5662698109debefb7 100644
+index 7374753e70440c2abefcac8ac7be3c144d9537c1..e84ba5557ccc379c836a7f04a3c559375bc3b876 100644
 --- a/submodules/TelegramUI/Components/DCTMultiAnimationRendererImpl/Sources/DCTMultiAnimationRendererImpl.swift
 +++ b/submodules/TelegramUI/Components/DCTMultiAnimationRendererImpl/Sources/DCTMultiAnimationRendererImpl.swift
-@@ -938,12 +938,24 @@ public final class DCTMultiAnimationRendererImpl: MultiAnimationRenderer {
+@@ -938,15 +938,23 @@ public final class DCTMultiAnimationRendererImpl: MultiAnimationRenderer {
          }
      }
  
@@ -138865,17 +138862,16 @@ index 7374753e70440c2abefcac8ac7be3c144d9537c1..974684eb8b67e83cffb0c8c566269810
 +        self.renderGateObserver = AyuGramRenderGate.observe({ [weak self] _ in
 +            self?.updateIsPlaying()
 +        })
-+    }
-+
-+    deinit {
-+        if let renderGateObserver = self.renderGateObserver {
-+            NotificationCenter.default.removeObserver(renderGateObserver)
-+        }
-+        self.displayTimer?.invalidate()
      }
  
      deinit {
-@@ -1041,6 +1053,9 @@ public final class DCTMultiAnimationRendererImpl: MultiAnimationRenderer {
++        if let renderGateObserver = self.renderGateObserver {
++            NotificationCenter.default.removeObserver(renderGateObserver)
++        }
+         // The timer's target holds the renderer weakly, so a timer left running would fire with nothing to do forever
+         // (#241). Invalidated on the main run loop it was added to; a renderer can be released elsewhere.
+         if let displayTimer = self.displayTimer {
+@@ -1041,6 +1049,9 @@ public final class DCTMultiAnimationRendererImpl: MultiAnimationRenderer {
                  isPlaying = true
              }
          }
@@ -140870,10 +140866,10 @@ index 0000000000000000000000000000000000000000..a4148328f4a4c6c44ce36f4cfd7a182f
 +}
 diff --git a/submodules/TelegramUI/Components/LegacyNavigationBarNode/Sources/LegacyNavigationBarNode.swift b/submodules/TelegramUI/Components/LegacyNavigationBarNode/Sources/LegacyNavigationBarNode.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..11139247216bdd342c3ef5dd8900d07d838add8c
+index 0000000000000000000000000000000000000000..62d7b1e3679529a3faa0f1b5f2b748e6a321179e
 --- /dev/null
 +++ b/submodules/TelegramUI/Components/LegacyNavigationBarNode/Sources/LegacyNavigationBarNode.swift
-@@ -0,0 +1,1121 @@
+@@ -0,0 +1,1125 @@
 +import Foundation
 +import UIKit
 +import AsyncDisplayKit
@@ -141943,6 +141939,10 @@ index 0000000000000000000000000000000000000000..11139247216bdd342c3ef5dd8900d07d
 +            return view
 +        }
 +        return nil
++    }
++
++    public func readaptGlassToBackdrop() {
++        // This legacy bar draws a fixed background without UIKit glass.
 +    }
 +
 +    public func updateEdgeEffectExtension(value: CGFloat, transition: ContainedViewLayoutTransition) {
