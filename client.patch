@@ -113380,10 +113380,10 @@ index 0000000000000000000000000000000000000000..3b2e688c28360301d7b00414f12c84a0
 +/bin/bash ci/local/test_ghost_appearance.sh
 diff --git a/ci/port.py b/ci/port.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..d9848a94047ae964018ab67ddbad3b802951d67b
+index 0000000000000000000000000000000000000000..7168e23d45b109ca8732153d26ae644bcc2db776
 --- /dev/null
 +++ b/ci/port.py
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,107 @@
 +#!/usr/bin/env python3
 +"""Verify a local native port and preview another official tag without touching the checkout."""
 +import argparse
@@ -113413,6 +113413,13 @@ index 0000000000000000000000000000000000000000..d9848a94047ae964018ab67ddbad3b80
 +        if not path.startswith(('Telegram/', 'Ayu/', 'submodules/', 'ci/')) or path.lower().endswith(
 +                ('.mobileprovision', '.ipa', '.p12', '.key', 'ayulocal.plist')):
 +            raise SystemExit('Unexpected path: ' + path)
++    # Verify both lists against the committed tree, including files outside the sparse checkout.
++    for name in ('AllowedImporters.txt', 'AllowedPostboxAccess.txt'):
++        entries = (ROOT / 'submodules/Postbox' / name).read_text().splitlines()
++        paths = {line.strip() for line in entries if line.strip() and not line.startswith('#')}
++        missing = paths.difference(git('ls-files', '--', *sorted(paths)).decode().splitlines())
++        if missing:
++            raise SystemExit(f'{name} lists absent sources: {sorted(missing)}')
 +    patch = git('diff', '--binary', '--full-index', '--no-renames', '--no-ext-diff', BASE, 'HEAD')
 +    with tempfile.TemporaryDirectory() as tmp:
 +        env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp)/'index'))
@@ -125055,7 +125062,7 @@ index aea125ea1274345d2881326c6de0a071e293acda..e18f13b2409a03bcd65c4c7ece7b1b88
 +    }
 +}
 diff --git a/submodules/Postbox/AllowedImporters.txt b/submodules/Postbox/AllowedImporters.txt
-index 7bcf2a91c9f173acf10cd4a3b7d06d4edc2e804a..63b91536a957918b079ec8d50747748c1920ea3f 100644
+index 7bcf2a91c9f173acf10cd4a3b7d06d4edc2e804a..2f8609b05bec1af1490b8704895a8bccbc7eb51a 100644
 --- a/submodules/Postbox/AllowedImporters.txt
 +++ b/submodules/Postbox/AllowedImporters.txt
 @@ -4,11 +4,10 @@
@@ -125095,15 +125102,8 @@ index 7bcf2a91c9f173acf10cd4a3b7d06d4edc2e804a..63b91536a957918b079ec8d50747748c
  submodules/TelegramUI/Sources/CreateGroupController.swift
  submodules/TelegramUI/Sources/DocumentPreviewController.swift
  submodules/TelegramUI/Sources/FetchCachedRepresentations.swift
-@@ -92,3 +94,6 @@ submodules/TelegramUniversalVideoContent/Sources/SystemVideoContent.swift
- submodules/TelegramUniversalVideoContent/Sources/WebEmbedVideoContent.swift
- submodules/TemporaryCachedPeerDataManager/Sources/ChannelMemberCategoryListContext.swift
- submodules/TemporaryCachedPeerDataManager/Sources/PeerChannelMemberCategoriesContextsManager.swift
-+submodules/WatchBridge/Sources/WatchBridge.swift
-+submodules/WatchBridge/Sources/WatchCommunicationManager.swift
-+submodules/WatchBridge/Sources/WatchRequestHandlers.swift
 diff --git a/submodules/Postbox/AllowedPostboxAccess.txt b/submodules/Postbox/AllowedPostboxAccess.txt
-index ef59f085103b77acc3a3ec37f3e976e1f8ff46b1..dd42b606a7b65a93367b702c0ed2e4eefabf9b1a 100644
+index ef59f085103b77acc3a3ec37f3e976e1f8ff46b1..bd4ee9e763ce2bf1046236d9b4c70a903107d52c 100644
 --- a/submodules/Postbox/AllowedPostboxAccess.txt
 +++ b/submodules/Postbox/AllowedPostboxAccess.txt
 @@ -5,12 +5,11 @@
@@ -125136,11 +125136,6 @@ index ef59f085103b77acc3a3ec37f3e976e1f8ff46b1..dd42b606a7b65a93367b702c0ed2e4ee
  submodules/TelegramUI/Sources/ChatPinnedMessageTitlePanelNode.swift
  submodules/TelegramUI/Sources/CreateGroupController.swift
  submodules/TelegramUI/Sources/CreatePeerAvatarSetup.swift
-@@ -235,3 +236,4 @@ submodules/TranslateUI/Sources/ChatTranslation.swift
- submodules/UndoUI/Sources/UndoOverlayControllerNode.swift
- submodules/WallpaperBackgroundNode/Sources/WallpaperBackgroundNode.swift
- submodules/WallpaperResources/Sources/WallpaperResources.swift
-+submodules/WatchBridge/Sources/WatchRequestHandlers.swift
 diff --git a/submodules/Postbox/BUILD b/submodules/Postbox/BUILD
 index 41510a920b0b0712f638881ab384db10e4b6ecae..b0c7c85bde194055b7f6b7eddc153aad058c530a 100644
 --- a/submodules/Postbox/BUILD
