@@ -121513,7 +121513,7 @@ index fb35fc975c54c86110c0c95d1a8652a7eb36b09d..2f09d73dd047f4f568b8803abf5d3da1
              }
              
 diff --git a/submodules/GalleryUI/Sources/Items/UniversalVideoGalleryItem.swift b/submodules/GalleryUI/Sources/Items/UniversalVideoGalleryItem.swift
-index 57ba58cb9078bf5774110a735b13a09b3f684210..5ac8b0651a00b28308d453f16811e4e3ea8f35c5 100644
+index 57ba58cb9078bf5774110a735b13a09b3f684210..de560bac14a59829bacc776331e6ab66961978ad 100644
 --- a/submodules/GalleryUI/Sources/Items/UniversalVideoGalleryItem.swift
 +++ b/submodules/GalleryUI/Sources/Items/UniversalVideoGalleryItem.swift
 @@ -1,3 +1,4 @@
@@ -121575,6 +121575,15 @@ index 57ba58cb9078bf5774110a735b13a09b3f684210..5ac8b0651a00b28308d453f16811e4e3
                              f(.default)
                              
                              guard let strongSelf = self, let videoNode = strongSelf.videoNode else {
+@@ -3702,7 +3708,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
+                 }
+             } else {
+                 if let (message, maybeFile, _) = strongSelf.contentInfo(), let file = maybeFile, !message.isCopyProtected() && !message.containsSecretMedia && !item.peerIsCopyProtected && message.paidContent == nil {
+-                    items.append(.action(ContextMenuActionItem(text: strongSelf.presentationData.strings.Gallery_MenuSaveToGallery, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Download"), color: theme.actionSheet.primaryTextColor) }, action: { c, _ in
++                    items.append(.action(ContextMenuActionItem(text: strongSelf.presentationData.strings.Gallery_MenuSaveToGallery, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Download"), color: theme.actionSheet.primaryTextColor) }, action: { [weak self] c, _ in
+                         guard let self else {
+                             c?.dismiss(result: .default, completion: nil)
+                             return
 @@ -3897,6 +3903,8 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                      })))
                  }
@@ -136021,7 +136030,7 @@ index 58f08da3239a3ec0ecc369966e863e0f3031289d..adf6b2e5f6d52b87c363769dfba8ef42
          "//submodules/SSignalKit/SwiftSignalKit",
          "//submodules/Display",
 diff --git a/submodules/TelegramUI/Components/Chat/ChatMessageInteractiveFileNode/Sources/ChatMessageInteractiveFileNode.swift b/submodules/TelegramUI/Components/Chat/ChatMessageInteractiveFileNode/Sources/ChatMessageInteractiveFileNode.swift
-index 879072447d329e0f34259a1ca15172eb67232b71..913c2307a95989da00d74855b0648721f6d008bf 100644
+index 879072447d329e0f34259a1ca15172eb67232b71..ea05b81e60bd7ca89fc4d9dc4ea49422248280a4 100644
 --- a/submodules/TelegramUI/Components/Chat/ChatMessageInteractiveFileNode/Sources/ChatMessageInteractiveFileNode.swift
 +++ b/submodules/TelegramUI/Components/Chat/ChatMessageInteractiveFileNode/Sources/ChatMessageInteractiveFileNode.swift
 @@ -1,3 +1,4 @@
@@ -136029,7 +136038,12 @@ index 879072447d329e0f34259a1ca15172eb67232b71..913c2307a95989da00d74855b0648721
  import Foundation
  import UIKit
  import AsyncDisplayKit
-@@ -460,7 +461,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
+@@ -456,11 +457,11 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
+     }
+ 
+     private func transcribe() {
+-        guard self.arguments != nil, let context = self.context, let message = self.message else {
++        guard let arguments = self.arguments, let context = self.context, let message = self.message else {
              return
          }
          
@@ -136038,16 +136052,23 @@ index 879072447d329e0f34259a1ca15172eb67232b71..913c2307a95989da00d74855b0648721
              return
          }
          
-@@ -550,7 +551,8 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
+@@ -519,7 +520,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
+                         }
+                     })
+                 } else if context.sharedContext.immediateExperimentalUISettings.localTranscription {
+-                    let appLocale = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode
++                    let appLocale = arguments.controllerInteraction.sgGetChatPredictedLang() ?? context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode
+                     
+                     let signal: Signal<LocallyTranscribedAudio?, NoError> = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: message.id))
+                     |> mapToSignal { message -> Signal<String?, NoError> in
+@@ -550,6 +551,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                          guard let result = result else {
                              return .single(nil)
                          }
--                        return transcribeAudio(path: result, appLocale: appLocale)
 +
-+                        return transcribeAudio(path: result, appLocale: arguments.controllerInteraction.sgGetChatPredictedLang() ?? appLocale)
+                         return transcribeAudio(path: result, appLocale: appLocale)
                      }
                      
-                     self.transcribeDisposable = (signal
 diff --git a/submodules/TelegramUI/Components/Chat/ChatMessageInteractiveInstantVideoNode/Sources/ChatMessageInteractiveInstantVideoNode.swift b/submodules/TelegramUI/Components/Chat/ChatMessageInteractiveInstantVideoNode/Sources/ChatMessageInteractiveInstantVideoNode.swift
 index b8e96eaeb96dbd5c62f685471b0f9863bb19f6e4..b5a1ec3151831dd393a42fcb7257255aa14eac6a 100644
 --- a/submodules/TelegramUI/Components/Chat/ChatMessageInteractiveInstantVideoNode/Sources/ChatMessageInteractiveInstantVideoNode.swift
@@ -147091,7 +147112,7 @@ index 7dcf0dc078351fe5d565bbcfeb611a12b2f7aead..b6d136232d97c1ab3b04f9db05c821fd
                  }
                  if canEditMembers {
 diff --git a/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreen.swift b/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreen.swift
-index 939eafa529e60afed9fabb4c4fde72e249d8fb0b..41a5057e6280477ee7519b450e35bbbfde942484 100644
+index 939eafa529e60afed9fabb4c4fde72e249d8fb0b..7689570c4a8ad406997f1e3be20d7d4cc4fccf1b 100644
 --- a/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreen.swift
 +++ b/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreen.swift
 @@ -1,3 +1,9 @@
@@ -147454,7 +147475,7 @@ index 939eafa529e60afed9fabb4c4fde72e249d8fb0b..41a5057e6280477ee7519b450e35bbbf
 +            }), true))
 +        }
 +
-+        let controller = makeContextController(presentationData: presentationData, source: .reference(HeaderContextReferenceContentSource(controller: self, sourceView: sourceView)), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
++        let controller = makeContextController(presentationData: presentationData, source: .reference(PeerInfoContextReferenceContentSource(controller: self, sourceView: sourceView)), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
 +        self.context.sharedContext.mainWindow?.presentInGlobalOverlay(controller)
 +    }
 +}
