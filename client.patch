@@ -96180,7 +96180,7 @@ index d0c558ada94e54d66fcc678b28007a4d50ca0194..d026e9504fe03c8fc5fd86071dd63363
          "//submodules/TelegramCore:TelegramCore",
          "//submodules/BuildConfig:BuildConfig",
 diff --git a/Telegram/NotificationService/Sources/NotificationService.swift b/Telegram/NotificationService/Sources/NotificationService.swift
-index ed33f19b3056f3ba2fef93c9e5c7df74520a50d2..b2e7a828b2e90c44ed8449d8b80fba2448872554 100644
+index ed33f19b3056f3ba2fef93c9e5c7df74520a50d2..f886a76d563766fedf0c6dc49f15582bf3bb3029 100644
 --- a/Telegram/NotificationService/Sources/NotificationService.swift
 +++ b/Telegram/NotificationService/Sources/NotificationService.swift
 @@ -1,3 +1,4 @@
@@ -96528,15 +96528,8 @@ index ed33f19b3056f3ba2fef93c9e5c7df74520a50d2..b2e7a828b2e90c44ed8449d8b80fba24
                              updateCurrentContent(content)
                              completed()
                          case let .poll(peerId, initialContent, messageId, reportDelivery, enableInlineEmoji):
-@@ -1533,9 +1635,14 @@ private final class NotificationServiceHandler {
-                                 let pollCompletion: (NotificationContent, Message?) -> Void = { content, storedMessage in
-                                     var content = content
+@@ -1535,7 +1637,7 @@ private final class NotificationServiceHandler {
  
-+                                    // MARK: Swiftgram
-+                                    if let mediaAction = customMedia as? TelegramMediaAction, case .pinnedMessageUpdated = mediaAction.action {
-+                                        content.isPinned = true
-+                                    }
-+
                                      queue.async {
                                          guard let strongSelf = self, let stateManager = strongSelf.stateManager else {
 -                                            let content = NotificationContent(isLockedMessage: isLockedMessage)
@@ -96544,7 +96537,7 @@ index ed33f19b3056f3ba2fef93c9e5c7df74520a50d2..b2e7a828b2e90c44ed8449d8b80fba24
                                              updateCurrentContent(content)
                                              completed()
                                              return
-@@ -1995,7 +2102,7 @@ private final class NotificationServiceHandler {
+@@ -1995,7 +2097,7 @@ private final class NotificationServiceHandler {
                                                  Logger.shared.log("NotificationService \(episode)", "Updating content to \(content)")
  
                                                  if wasDisplayed {
@@ -96553,7 +96546,7 @@ index ed33f19b3056f3ba2fef93c9e5c7df74520a50d2..b2e7a828b2e90c44ed8449d8b80fba24
                                                      Logger.shared.log("NotificationService \(episode)", "Was already displayed, skipping content")
                                                  } else if let messageId {
                                                      let _ = (stateManager.postbox.transaction { transaction -> Void in
-@@ -2101,7 +2208,7 @@ private final class NotificationServiceHandler {
+@@ -2101,7 +2203,7 @@ private final class NotificationServiceHandler {
                                                          case let .idBased(maxIncomingReadId, _, _, _, _):
                                                              if maxIncomingReadId >= messageId.id {
                                                                  Logger.shared.log("NotificationService \(episode)", "maxIncomingReadId: \(maxIncomingReadId), messageId: \(messageId.id), skipping")
@@ -96562,7 +96555,7 @@ index ed33f19b3056f3ba2fef93c9e5c7df74520a50d2..b2e7a828b2e90c44ed8449d8b80fba24
                                                              } else {
                                                                  Logger.shared.log("NotificationService \(episode)", "maxIncomingReadId: \(maxIncomingReadId), messageId: \(messageId.id), not skipping")
                                                              }
-@@ -2125,6 +2232,20 @@ private final class NotificationServiceHandler {
+@@ -2125,6 +2227,20 @@ private final class NotificationServiceHandler {
                                              var content = content
                                              
                                              let storedMessage = messageId.flatMap(transaction.getMessage)
@@ -96583,7 +96576,7 @@ index ed33f19b3056f3ba2fef93c9e5c7df74520a50d2..b2e7a828b2e90c44ed8449d8b80fba24
                                              if let message = storedMessage, !message.containsSecretMedia, !message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) {
                                                  if enableInlineEmoji, let author = message.author {
                                                      let authorTitle = author.debugDisplayTitle
-@@ -2206,7 +2327,7 @@ private final class NotificationServiceHandler {
+@@ -2206,7 +2322,7 @@ private final class NotificationServiceHandler {
  
                                      queue.async {
                                          guard let strongSelf = self, let stateManager = strongSelf.stateManager else {
@@ -96592,7 +96585,7 @@ index ed33f19b3056f3ba2fef93c9e5c7df74520a50d2..b2e7a828b2e90c44ed8449d8b80fba24
                                              updateCurrentContent(content)
                                              completed()
                                              return
-@@ -2406,7 +2527,7 @@ private final class NotificationServiceHandler {
+@@ -2406,7 +2522,7 @@ private final class NotificationServiceHandler {
                                              
                                              var content = content
                                              if wasDisplayed {
@@ -96601,7 +96594,7 @@ index ed33f19b3056f3ba2fef93c9e5c7df74520a50d2..b2e7a828b2e90c44ed8449d8b80fba24
                                              } else {
                                                  let _ = (stateManager.postbox.transaction { transaction -> Void in
                                                      _internal_setStoryNotificationWasDisplayed(transaction: transaction, id: StoryId(peerId: peerId, id: storyId))
-@@ -2474,7 +2595,8 @@ private final class NotificationServiceHandler {
+@@ -2474,7 +2590,8 @@ private final class NotificationServiceHandler {
                              Logger.shared.log("NotificationService \(episode)", "Will delete messages \(ids)")
                              let mediaBox = stateManager.postbox.mediaBox
                              let _ = (stateManager.postbox.transaction { transaction -> Void in
@@ -96611,7 +96604,7 @@ index ed33f19b3056f3ba2fef93c9e5c7df74520a50d2..b2e7a828b2e90c44ed8449d8b80fba24
                              }
                              |> deliverOn(strongSelf.queue)).start(completed: {
                                  UNUserNotificationCenter.current().getDeliveredNotifications(completionHandler: { notifications in
-@@ -2498,7 +2620,7 @@ private final class NotificationServiceHandler {
+@@ -2498,7 +2615,7 @@ private final class NotificationServiceHandler {
                                              postbox: stateManager.postbox
                                          )
                                          |> deliverOn(strongSelf.queue)).start(next: { value in
@@ -96620,7 +96613,7 @@ index ed33f19b3056f3ba2fef93c9e5c7df74520a50d2..b2e7a828b2e90c44ed8449d8b80fba24
                                              if isCurrentAccount {
                                                  content.badge = Int(value.0)
                                              }
-@@ -2540,7 +2662,7 @@ private final class NotificationServiceHandler {
+@@ -2540,7 +2657,7 @@ private final class NotificationServiceHandler {
                                  }
                                  
                                  let completeRemoval: () -> Void = {
@@ -96629,7 +96622,7 @@ index ed33f19b3056f3ba2fef93c9e5c7df74520a50d2..b2e7a828b2e90c44ed8449d8b80fba24
                                      Logger.shared.log("NotificationService \(episode)", "Updating content to \(content)")
                                      
                                      updateCurrentContent(content)
-@@ -2592,7 +2714,7 @@ private final class NotificationServiceHandler {
+@@ -2592,7 +2709,7 @@ private final class NotificationServiceHandler {
                                              postbox: stateManager.postbox
                                          )
                                          |> deliverOn(strongSelf.queue)).start(next: { value in
@@ -96638,7 +96631,7 @@ index ed33f19b3056f3ba2fef93c9e5c7df74520a50d2..b2e7a828b2e90c44ed8449d8b80fba24
                                              if isCurrentAccount {
                                                  content.badge = Int(value.0)
                                              }
-@@ -2633,7 +2755,7 @@ private final class NotificationServiceHandler {
+@@ -2633,7 +2750,7 @@ private final class NotificationServiceHandler {
                                      }
  
                                      let completeRemoval: () -> Void = {
@@ -96647,7 +96640,7 @@ index ed33f19b3056f3ba2fef93c9e5c7df74520a50d2..b2e7a828b2e90c44ed8449d8b80fba24
                                          updateCurrentContent(content)
                                          
                                          completed()
-@@ -2652,7 +2774,7 @@ private final class NotificationServiceHandler {
+@@ -2652,7 +2769,7 @@ private final class NotificationServiceHandler {
                              })
                          }
                      } else {
@@ -96656,7 +96649,7 @@ index ed33f19b3056f3ba2fef93c9e5c7df74520a50d2..b2e7a828b2e90c44ed8449d8b80fba24
                          updateCurrentContent(content)
  
                          completed()
-@@ -2686,11 +2808,70 @@ final class NotificationService: UNNotificationServiceExtension {
+@@ -2686,11 +2803,70 @@ final class NotificationService: UNNotificationServiceExtension {
      private let content = Atomic<NotificationContent?>(value: nil)
      private var contentHandler: ((UNNotificationContent) -> Void)?
      private var episode: String?
@@ -96727,7 +96720,7 @@ index ed33f19b3056f3ba2fef93c9e5c7df74520a50d2..b2e7a828b2e90c44ed8449d8b80fba24
      override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
          let episode = String(UInt32.random(in: 0 ..< UInt32.max), radix: 16)
          self.episode = episode
-@@ -2721,7 +2902,12 @@ final class NotificationService: UNNotificationServiceExtension {
+@@ -2721,7 +2897,12 @@ final class NotificationService: UNNotificationServiceExtension {
                          strongSelf.contentHandler = nil
                          
                          if let content = content.with({ $0 }) {
@@ -96740,7 +96733,7 @@ index ed33f19b3056f3ba2fef93c9e5c7df74520a50d2..b2e7a828b2e90c44ed8449d8b80fba24
                          } else if let initialContent = strongSelf.initialContent {
                              contentHandler(initialContent)
                          }
-@@ -3182,3 +3368,52 @@ extension Customoji {
+@@ -3182,3 +3363,52 @@ extension Customoji {
          return sizes
      }
  }
@@ -125809,27 +125802,28 @@ index 8353b3d4d22d05d6a2d77f05578e12dc3b054b5a..58cae98f17c34b8536765af47728658b
          let mappedType: AlertScreen.Action.ActionType
          switch action.type {
 diff --git a/submodules/ReactionSelectionNode/Sources/ReactionContextNode.swift b/submodules/ReactionSelectionNode/Sources/ReactionContextNode.swift
-index 825c2b31e8536afa34c3a09151e9964fa25368eb..7016a6aa2d431448acd3c41d68504629cd8db350 100644
+index 825c2b31e8536afa34c3a09151e9964fa25368eb..c4d080fc831ece614658d6d239ee48cc1d7c6349 100644
 --- a/submodules/ReactionSelectionNode/Sources/ReactionContextNode.swift
 +++ b/submodules/ReactionSelectionNode/Sources/ReactionContextNode.swift
-@@ -545,12 +545,17 @@ public final class ReactionContextNode: ASDisplayNode, ASScrollViewDelegate {
+@@ -545,10 +545,14 @@ public final class ReactionContextNode: ASDisplayNode, ASScrollViewDelegate {
          (self.animationRenderer as? DCTMultiAnimationRendererImpl)?.useYuvA = context.sharedContext.immediateExperimentalUISettings.compressedEmojiCache
          
          self.backgroundMaskNode = ASDisplayNode()
+-        let backgroundGlassParams: ReactionContextBackgroundNode.GlassParams
+-        switch style {
+-        case let .glass(isTinted):
+-            backgroundGlassParams = ReactionContextBackgroundNode.GlassParams(isDark: presentationData.theme.overallDarkAppearance, isTinted: isTinted, hasTail: glassHasTail)
++        let backgroundGlassParams: ReactionContextBackgroundNode.GlassParams?
 +        if AyuLegacyUI.isEnabled {
-+            self.isGlassStyle = false
-+            self.backgroundNode = ReactionContextBackgroundNode(glass: nil, largeCircleSize: largeCircleSize, smallCircleSize: smallCircleSize, maskNode: self.backgroundMaskNode)
++            backgroundGlassParams = nil
 +        } else {
-         let backgroundGlassParams: ReactionContextBackgroundNode.GlassParams
-         switch style {
-         case let .glass(isTinted):
-             backgroundGlassParams = ReactionContextBackgroundNode.GlassParams(isDark: presentationData.theme.overallDarkAppearance, isTinted: isTinted, hasTail: glassHasTail)
++            switch style {
++            case let .glass(isTinted):
++                backgroundGlassParams = ReactionContextBackgroundNode.GlassParams(isDark: presentationData.theme.overallDarkAppearance, isTinted: isTinted, hasTail: glassHasTail)
++            }
          }
          self.backgroundNode = ReactionContextBackgroundNode(glass: backgroundGlassParams, largeCircleSize: largeCircleSize, smallCircleSize: smallCircleSize, maskNode: self.backgroundMaskNode)
-+        }
          self.leftBackgroundMaskNode = ASDisplayNode()
-         self.leftBackgroundMaskNode.backgroundColor = .black
-         self.rightBackgroundMaskNode = ASDisplayNode()
 diff --git a/submodules/SSignalKit/SwiftSignalKit/BUILD b/submodules/SSignalKit/SwiftSignalKit/BUILD
 index b3c12dbee1c8661d0f089912d7dcbe487c81297c..c5aa67f527909a371064504dd6a4a15bf5f45686 100644
 --- a/submodules/SSignalKit/SwiftSignalKit/BUILD
